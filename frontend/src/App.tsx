@@ -1,5 +1,6 @@
 import { Layout } from 'antd'
 import ChatPanel from './components/ChatPanel'
+import HistoryList from './components/HistoryList'
 import ParamPanel from './components/ParamPanel'
 import PresetCards from './components/PresetCards'
 
@@ -12,8 +13,22 @@ export default function App() {
           <PresetCards />
           <ParamPanel />
         </div>
-        <div id="chat-panel" style={{ flex: 1, height: 'calc(100vh - 64px - 32px)' }}>
-          <ChatPanel />
+        <div
+          id="chat-panel"
+          style={{
+            flex: 1,
+            height: 'calc(100vh - 64px - 32px)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+          }}
+        >
+          <div style={{ flex: 1, minHeight: 0 }}>
+            <ChatPanel />
+          </div>
+          <div id="history-list" style={{ maxHeight: 400, overflow: 'auto' }}>
+            <HistoryList />
+          </div>
         </div>
       </Layout.Content>
     </Layout>

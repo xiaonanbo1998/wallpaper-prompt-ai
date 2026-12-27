@@ -1,0 +1,65 @@
+# 壁纸提示词智能体
+
+本地 Web 界面的图片（壁纸）提示词生成智能体：通过对话或表单参数，为国内模型（可灵 / 即梦等）、DALL·E / GPT-4o 等图片生成模型产出结构化提示词。只生成提示词，不直接调用生图 API。
+
+## 架构概览
+
+- **后端**：FastAPI（端口 8000），SSE 流式对话，SQLite 本地存储（Repository 接口独立于实现，为 MCP 扩展预留）
+- **前端**：React 18 + Vite + Ant Design 5（端口 5173）
+- **LLM**：可切换多模型（OpenAI / DeepSeek / DashScope），vision 模型自动路由
+
+详细设计文档见 [docs/superpowers/specs/2026-12-27-wallpaper-prompt-agent-design.md](docs/superpowers/specs/2026-12-27-wallpaper-prompt-agent-design.md)。
+
+## 环境准备
+
+后端在 `backend/.env` 中配置 LLM key（**至少配置一个**）：
+
+```ini
+OPENAI_API_KEY=sk-...      # OpenAI（GPT 系列，支持 vision）
+DEEPSEEK_API_KEY=sk-...    # DeepSeek（文本模型）
+DASHSCOPE_API_KEY=sk-...   # 阿里云百炼（通义千问系列）
+```
+
+可参考 `backend/config.yaml.example` 复制为 `config.yaml` 覆盖默认图片参数。
+
+## 安装
+
+```bash
+# 后端（需要 uv）
+cd backend
+uv sync
+
+# 前端（需要 Node.js）
+cd frontend
+npm install
+```
+
+## 启动
+
+方式一：双击仓库根目录的 `start.bat`（分别拉起后端与前端两个窗口）。
+
+方式二：手动两个终端分别执行：
+
+```bash
+cd backend && uv run uvicorn app.main:app --port 8000
+cd frontend && npm run dev
+```
+
+打开 http://localhost:5173 即可使用（前端 `/api` 代理到后端 8000）。
+
+## 主要功能
+
+- **参数面板**：分辨率 / 风格 / 色调 / 质感等表单一键设置
+- **预设模板**：内置预设一键套用，用户模板可保存 / 管理（与内置预设分离）
+- **对话生成**：对话框流式生成提示词，目标模型三选一（可灵 / 即梦 / GPT 等）输出不同格式；优先级：对话 > 表单 > 预设
+- **图片参考分析**：上传照片（点击 / 粘贴 / 拖拽）→ AI 理解分析 → 参数建议卡，用户确认后回填
+- **多模型切换**：OpenAI / DeepSeek / DashScope 可切换；vision 请求自动路由到支持视觉的模型
+- **生成历史**：历史记录列表，支持删除
+- **图片临时存储**：uploads 7 天 TTL，磁盘总量 3GB 上限，超出时最旧优先清理
+
+## 测试
+
+```bash
+cd backend && uv run pytest tests/ -v
+cd frontend && npm run build
+```
