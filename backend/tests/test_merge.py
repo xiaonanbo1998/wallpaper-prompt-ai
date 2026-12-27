@@ -29,3 +29,13 @@ def test_extra_concatenates():
 def test_none_sources():
     merged = merge_config(None, None, None)
     assert merged == ImageConfig()
+
+
+def test_merge_does_not_mutate_preset():
+    preset = ImageConfig(style="赛博朋克", extra="原始补充")
+    dialogue = ImageConfig(color_tone="暖色", extra="对话补充")
+    merged = merge_config(preset, None, dialogue)
+    assert preset.style == "赛博朋克"          # preset 未被改写
+    assert preset.extra == "原始补充"
+    assert merged is not preset
+    assert merged.color_tone == "暖色"
