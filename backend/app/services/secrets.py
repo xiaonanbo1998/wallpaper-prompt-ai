@@ -1,8 +1,11 @@
 import json
+import logging
 import os
 from pathlib import Path
 
 from app.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 PROVIDER_ENV = {"openai": "OPENAI_API_KEY", "deepseek": "DEEPSEEK_API_KEY",
                 "dashscope": "DASHSCOPE_API_KEY"}
@@ -21,6 +24,7 @@ def _read() -> dict:
         data = json.loads(p.read_text(encoding="utf-8"))
         return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
     except (json.JSONDecodeError, OSError):
+        logger.warning("secrets.json 损坏，已按空处理（下次保存时重建）")
         return {}  # 损坏视为空，下次 set 重建
 
 
@@ -33,7 +37,11 @@ def _write(data: dict) -> None:
 
 
 def get_key(provider: str) -> str | None:
-    """优先级：secrets.json > 环境变量。"""
+    """优先级：secrets.json > 环境变量。
+
+    环境变量兜底：backend/.env 在 config.py 导入时已通过 load_dotenv 注入 os.environ，
+    因此 .env 里写的 key 也能被这里读到。
+    """
     data = _read()
     if data.get(provider):
         return data[provider]

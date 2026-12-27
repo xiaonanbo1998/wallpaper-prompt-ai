@@ -12,13 +12,19 @@
 
 ## 环境准备
 
-后端在 `backend/.env` 中配置 LLM key（**至少配置一个**）：
+配置 LLM key（**至少配置一个**），首选方式：
+
+**首选**：启动后在界面右上角 ⚙ 设置中配置并保存（保存时自动真实调用 API 验证 key 有效性）。
+
+`.env` 方式仍然兼容：可在 `backend/.env` 中写入以下任意一条，重启后端生效：
 
 ```ini
 OPENAI_API_KEY=sk-...      # OpenAI（GPT 系列，支持 vision）
 DEEPSEEK_API_KEY=sk-...    # DeepSeek（文本模型）
 DASHSCOPE_API_KEY=sk-...   # 阿里云百炼（通义千问系列）
 ```
+
+两者同时存在时，界面保存的 key（data/secrets.json）优先。
 
 一期无需 `config.yaml`，默认图片参数已内置（二期将支持通过配置文件覆盖）。
 

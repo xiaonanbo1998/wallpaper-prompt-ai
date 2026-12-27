@@ -20,7 +20,8 @@ class KeyIn(BaseModel):
 
 def _friendly_error(e: Exception) -> str:
     text = str(e)
-    if "401" in text or "invalid" in text.lower():
+    status = getattr(e, "status_code", None)
+    if status == 401 or "401" in text or "authentication" in text.lower():
         return "key 无效，请检查后重试"
     if isinstance(e, asyncio.TimeoutError):
         return "网络超时，请检查网络后重试"
@@ -40,8 +41,11 @@ async def save_key(body: KeyIn):
         raise HTTPException(404, f"未知 provider: {body.provider}")
     if not body.key.strip():
         raise HTTPException(400, "key 不能为空")
-    model = build_chat_model(body.provider, body.key.strip(), VERIFY_MODEL[body.provider])
     try:
+        # 构造也放进 try：provider/model 组合异常时同样返回友好 400
+        model = build_chat_model(
+            body.provider, body.key.strip(), VERIFY_MODEL[body.provider]
+        )
         await asyncio.wait_for(model.bind(max_tokens=1).ainvoke("hi"),
                                timeout=VERIFY_TIMEOUT)
     except Exception as e:  # noqa: BLE001 统一友好错误

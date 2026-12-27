@@ -25,8 +25,9 @@ export default function ConfigModal({ open, onClose }: { open: boolean; onClose:
 
   const reload = async () => {
     try {
-      setRows(await getKeys())
-      setDrafts({})
+      const next = await getKeys()
+      setRows(next)
+      setDrafts(Object.fromEntries(next.map((r) => [r.provider, r.key ?? ''])))
     } catch {
       message.error('无法加载密钥配置，请确认后端已启动')
     }
@@ -96,7 +97,7 @@ export default function ConfigModal({ open, onClose }: { open: boolean; onClose:
             </Button>
           </div>
           <div style={{ color: '#bbb', fontSize: 11, marginTop: 2 }}>
-            {r.configured && !(drafts[r.provider] ?? '') ? `当前：${maskKey(r.key)}（点击输入框修改）` : PROVIDER_HINTS[r.provider]}
+            {PROVIDER_HINTS[r.provider]}
           </div>
         </div>
       ))}
