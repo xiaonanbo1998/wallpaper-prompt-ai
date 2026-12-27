@@ -1,9 +1,11 @@
 from fastapi import FastAPI
 from pathlib import Path
 
+from app.api.models import router as models_router
 from app.config import get_settings
 
 app = FastAPI(title="Wallpaper Prompt Agent")
+app.include_router(models_router)
 
 
 @app.get("/health")
