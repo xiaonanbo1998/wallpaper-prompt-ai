@@ -1667,9 +1667,9 @@ git commit -m "feat: 图片上传、即时分析与 3GB/TTL 清理"
 - Produces:
   - `ChatRequest(BaseModel)`：`image_config: ImageConfig`、`dialogue: str = ""`、`image_description: str = ""`、`target_model: TargetModel = GPT`、`preset_name: str | None = None`、`llm_name: str | None = None`
   - `POST /api/chat` → `text/event-stream`，事件：
-    - `event: stage` / `data: {"stage": "parsing"|"drafting"|"done"}`
+    - `event: stage` / `data: {"stage": "parsing"|"drafting"}`（无 done 事件，final 即完成）
     - `event: final` / `data: {"prompt": ..., "image_config": {...}, "llm_used": ..., "issues": [...]}`
-    - `event: error` / `data: {"code": "llm_error", "message": ..., "retryable": true}`
+    - `event: error` / `data: {"code": "llm_error", "message": ..., "retryable": true}`（无 key / 模型不可用一律拦截，不静默回退其他模型）
   - final 成功后写入 HistoryRepo
 
 - [ ] **Step 1: 写失败测试**
