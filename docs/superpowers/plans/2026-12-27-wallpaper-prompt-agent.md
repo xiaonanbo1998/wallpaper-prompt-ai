@@ -1184,6 +1184,9 @@ def draft_node(state: ChatState, llm) -> dict:
     result = draft_chain.invoke([SystemMessage(content=SYSTEM_DRAFT),
                                  HumanMessage(content=user_content)])
     config = _as_config(state["image_config"])
+    if not result.scene_description.strip():
+        # 空场景交给 critique→refine 重试，不在此处抛错（format_prompt 会拒绝空场景）
+        return {"scene": result.scene_description, "prompt": ""}
     prompt = format_prompt(config, result.scene_description,
                            TargetModel(state["target_model"]))
     return {"scene": result.scene_description, "prompt": prompt}
@@ -1199,10 +1202,11 @@ def critique_node(state: ChatState) -> dict:
 
 
 def refine_node(state: ChatState, llm) -> dict:
-    # 只修一轮：场景为空时重试一次生成
+    # 只修一轮：场景为空时重试一次生成（同时置位 refined 门控）
     if not state.get("scene", "").strip():
-        return draft_node(state, llm)
-    return {}
+        out = draft_node(state, llm)
+        return {**out, "refined": True}
+    return {"refined": True}
 
 
 def should_refine(state: ChatState) -> str:
