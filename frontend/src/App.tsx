@@ -1,4 +1,5 @@
 import { Layout } from 'antd'
+import ChatPanel from './components/ChatPanel'
 import ParamPanel from './components/ParamPanel'
 import PresetCards from './components/PresetCards'
 
@@ -11,7 +12,9 @@ export default function App() {
           <PresetCards />
           <ParamPanel />
         </div>
-        <div id="chat-panel" style={{ flex: 1 }}>对话区（Task 15）</div>
+        <div id="chat-panel" style={{ flex: 1, height: 'calc(100vh - 64px - 32px)' }}>
+          <ChatPanel />
+        </div>
       </Layout.Content>
     </Layout>
   )
