@@ -1017,7 +1017,7 @@ _FIELDS = ("aspect_ratio", "resolution", "style", "color_tone", "texture")
 
 def merge_config(preset: ImageConfig | None, form: ImageConfig | None,
                  dialogue: ImageConfig | None) -> ImageConfig:
-    merged = preset or ImageConfig()
+    merged = preset.model_copy() if preset else ImageConfig()
     for source in (form, dialogue):
         if source is None:
             continue
