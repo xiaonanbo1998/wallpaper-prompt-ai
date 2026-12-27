@@ -284,7 +284,7 @@ class ImageConfig(BaseModel):
     @field_validator("aspect_ratio")
     @classmethod
     def check_ratio(cls, v: str) -> str:
-        if v not in ALLOWED_RATIOS:
+        if v and v not in ALLOWED_RATIOS:  # "" 表示未设置（对话源占位），放行
             raise ValueError(f"aspect_ratio 必须是 {sorted(ALLOWED_RATIOS)} 之一")
         return v
 ```
@@ -1162,8 +1162,11 @@ def _as_config(d: dict) -> ImageConfig:
 
 def parse_config(state: ChatState) -> dict:
     preset = ImageConfig(**(state.get("preset_config") or {})) if state.get("preset_config") else None
-    merged = merge_config(preset, _as_config(state.get("image_config")),
-                          _as_config({"extra": state.get("dialogue", "")} or {}))
+    # 对话源：aspect_ratio/resolution 用 "" 表示"未设置"，
+    # 避免架构默认值(16:9/1080p)假借"对话指令"覆盖表单
+    dialogue_src = ImageConfig(aspect_ratio="", resolution="",
+                               extra=state.get("dialogue", ""))
+    merged = merge_config(preset, _as_config(state.get("image_config")), dialogue_src)
     desc = state.get("image_description") or ""
     if desc:
         merged.extra = f"{merged.extra}；参考图：{desc}" if merged.extra else f"参考图：{desc}"
