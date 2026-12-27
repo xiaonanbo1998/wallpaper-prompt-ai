@@ -54,6 +54,15 @@ def pick_model(needs_vision: bool, preferred: str | None = None) -> str:
     return _pick_from(MODEL_REGISTRY, needs_vision, preferred)
 
 
+def pick_vision_model() -> str:
+    """按 API key 可用性挑选视觉模型，避免在未配置 key 时 500。"""
+    vision_models = [n for n, m in MODEL_REGISTRY.items() if m.vision]
+    for name in vision_models:
+        if model_available(MODEL_REGISTRY[name]):
+            return name
+    raise NoSuitableModel("没有可用的视觉模型（需配置 OPENAI_API_KEY 或 DASHSCOPE_API_KEY）")
+
+
 def model_available(info: ModelInfo) -> bool:
     return bool(os.environ.get(PROVIDER_ENV[info.provider]))
 

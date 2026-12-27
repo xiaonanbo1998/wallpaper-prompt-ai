@@ -41,3 +41,35 @@ def test_upload_ok(tmp_path, monkeypatch):
     body = resp.json()
     assert body["analysis"]["description"] == "夜景"
     assert (tmp_path / f"{body['image_id']}.webp").exists()
+
+
+def test_upload_corrupt_body_returns_422(tmp_path, monkeypatch):
+    monkeypatch.setenv("UPLOADS_DIR", str(tmp_path))
+    monkeypatch.setattr("app.api.uploads._settings", None)
+    client = TestClient(app)
+    # 允许的 content_type，但内容是损坏数据 → PIL 解析失败
+    resp = client.post("/api/uploads",
+                       files={"file": ("x.png", b"this is not a png", "image/png")},
+                       data={"purpose": "analyze"})
+    assert resp.status_code == 422
+    assert "图片无法解析" in resp.json()["detail"]
+
+
+def test_upload_analyze_failure_returns_503_but_cleans_up(tmp_path, monkeypatch):
+    monkeypatch.setenv("UPLOADS_DIR", str(tmp_path))
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setattr("app.api.uploads._settings", None)
+
+    def boom(path, llm):
+        raise RuntimeError("vision api down")
+
+    monkeypatch.setattr("app.api.uploads.analyze_image", boom)
+    client = TestClient(app)
+    resp = client.post("/api/uploads",
+                       files={"file": ("x.png", make_png(), "image/png")},
+                       data={"purpose": "analyze"})
+    assert resp.status_code == 503
+    assert "图片分析不可用" in resp.json()["detail"]
+    # 文件已落盘，且清理检查点在 finally 中跑过而未报错
+    leftovers = list(tmp_path.glob("*.webp"))
+    assert len(leftovers) == 1

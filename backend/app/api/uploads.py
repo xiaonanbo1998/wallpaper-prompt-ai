@@ -41,20 +41,29 @@ async def upload_image(file: UploadFile = File(...), purpose: str = Form("analyz
     cfg.uploads_dir.mkdir(parents=True, exist_ok=True)
     image_id = uuid.uuid4().hex
     out_path = cfg.uploads_dir / f"{image_id}.webp"
-    _compress_to_webp(data, out_path)
+    try:
+        _compress_to_webp(data, out_path)
+    except Exception:  # noqa: BLE001 PIL 对损坏图片抛 UnidentifiedImageError/OSError
+        raise HTTPException(422, "图片无法解析") from None
 
-    if purpose == "analyze":
-        from app.llm.registry import get_llm, pick_model
-        llm = get_llm(pick_model(needs_vision=True))
-        result = analyze_image(out_path, llm)
-        analysis = result.model_dump()
-    else:
-        analysis = None
+    try:
+        if purpose == "analyze":
+            from app.llm.registry import NoSuitableModel, get_llm, pick_vision_model
+            try:
+                llm = get_llm(pick_vision_model())
+                result = analyze_image(out_path, llm)
+                analysis = result.model_dump()
+            except NoSuitableModel as e:
+                raise HTTPException(503, f"图片分析不可用：{e}") from None
+            except Exception as e:  # noqa: BLE001 分析失败不应导致上传失败，但需提示
+                raise HTTPException(503, f"图片分析不可用：{e}") from None
+        else:
+            analysis = None
 
-    # 上传成功后的 3GB 上限检查点
-    cleanup_uploads(cfg.uploads_dir, cfg.uploads_ttl_days, cfg.uploads_max_bytes)
-
-    return {"image_id": image_id, "url": f"/api/uploads/{image_id}", "analysis": analysis}
+        return {"image_id": image_id, "url": f"/api/uploads/{image_id}", "analysis": analysis}
+    finally:
+        # 上传成功后的 3GB 上限检查点（分析失败也应触发清理）
+        cleanup_uploads(cfg.uploads_dir, cfg.uploads_ttl_days, cfg.uploads_max_bytes)
 
 
 @router.get("/uploads/{image_id}")

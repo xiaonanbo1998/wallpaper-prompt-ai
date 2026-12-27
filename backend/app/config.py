@@ -1,6 +1,5 @@
 from pathlib import Path
 
-import yaml
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -19,9 +18,3 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     return Settings()
 
-
-def load_yaml_defaults(path: Path = BACKEND_DIR / "config.yaml") -> dict:
-    """config.yaml 可选：不存在返回空 dict。存默认参数与界面文案。"""
-    if not path.exists():
-        return {}
-    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}

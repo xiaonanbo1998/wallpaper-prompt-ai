@@ -6,15 +6,20 @@ import SuggestionCard from './SuggestionCard'
 
 const API_BASE = '/api'
 
+export interface UploadedImage {
+  id: string
+  description: string
+}
+
 export default function ChatPanel() {
   const [text, setText] = useState('')
-  const [imageIds, setImageIds] = useState<string[]>([])
+  const [imageIds, setImageIds] = useState<UploadedImage[]>([])
   const [suggestion, setSuggestion] = useState<Partial<ImageConfig> | null>(null)
   const { messages, streaming, stage, sendMessage, retry } = useChatStream(() =>
     message.success('提示词已生成'),
   )
 
-  const upload = async (file: File): Promise<string> => {
+  const upload = async (file: File): Promise<UploadedImage> => {
     const fd = new FormData()
     fd.append('file', file)
     fd.append('purpose', 'analyze')
@@ -26,7 +31,7 @@ export default function ChatPanel() {
     }
     const body = await resp.json()
     if (body.analysis?.suggested_config) setSuggestion(body.analysis.suggested_config)
-    return body.image_id
+    return { id: body.image_id as string, description: (body.analysis?.description as string) ?? '' }
   }
 
   // 粘贴截图
@@ -35,7 +40,7 @@ export default function ChatPanel() {
       const file = Array.from(e.clipboardData?.files ?? [])[0]
       if (file?.type.startsWith('image/'))
         upload(file)
-          .then((id) => setImageIds((v) => [...v, id]))
+          .then((img) => setImageIds((v) => [...v, img]))
           .catch(() => {})
     }
     window.addEventListener('paste', onPaste)
@@ -74,7 +79,7 @@ export default function ChatPanel() {
         <Upload
           beforeUpload={(f) => {
             upload(f)
-              .then((id) => setImageIds((v) => [...v, id]))
+              .then((img) => setImageIds((v) => [...v, img]))
               .catch(() => {})
             return false
           }}
@@ -92,8 +97,8 @@ export default function ChatPanel() {
             if (f?.type.startsWith('image/')) {
               e.preventDefault()
               try {
-                const id = await upload(f)
-                setImageIds((v) => [...v, id])
+                const img = await upload(f)
+                setImageIds((v) => [...v, img])
               } catch {
                 /* 错误已在 upload 中提示 */
               }

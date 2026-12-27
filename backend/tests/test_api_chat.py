@@ -142,3 +142,42 @@ def test_resolve_preset_user_template_wins(tmp_path, monkeypatch):
 
     assert _resolve_preset(None) is None
     assert _resolve_preset("不存在的预设") is None
+
+
+def test_chat_forwards_image_description(tmp_path, monkeypatch):
+    """端点应把请求里的 image_description 原样传入图状态（前端分析描述链路）。"""
+    from sqlmodel import SQLModel, create_engine
+
+    from app.storage import db as db_mod
+    monkeypatch.setattr(db_mod, "_engine", None)
+
+    def fake_engine():
+        engine = create_engine(f"sqlite:///{tmp_path}/d.db")
+        SQLModel.metadata.create_all(engine)
+        return engine
+
+    monkeypatch.setattr(db_mod, "get_engine", fake_engine)
+
+    from app.api import chat as chat_mod
+
+    recorded = {}
+
+    def fake_build(llm=None):
+        class FakeGraph:
+            async def ainvoke(self, state):
+                recorded["image_description"] = state.get("image_description")
+                return {"prompt": "ok", "issues": [], "image_config": {}}
+
+        return FakeGraph()
+
+    monkeypatch.setattr(chat_mod, "build_graph", fake_build)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setattr(chat_mod, "get_llm", lambda name: None)
+    client = TestClient(app)
+    resp = client.post("/api/chat", json={
+        "image_config": {"aspect_ratio": "16:9"}, "dialogue": "给我一张夜景壁纸",
+        "image_description": "测试画面描述", "target_model": "gpt"})
+    assert resp.status_code == 200
+    events = parse_sse(resp.text)
+    assert any(k == "final" for k, _ in events)
+    assert recorded["image_description"] == "测试画面描述"

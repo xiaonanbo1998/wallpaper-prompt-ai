@@ -20,7 +20,7 @@ DEEPSEEK_API_KEY=sk-...    # DeepSeek（文本模型）
 DASHSCOPE_API_KEY=sk-...   # 阿里云百炼（通义千问系列）
 ```
 
-可参考 `backend/config.yaml.example` 复制为 `config.yaml` 覆盖默认图片参数。
+一期无需 `config.yaml`，默认图片参数已内置（二期将支持通过配置文件覆盖）。
 
 ## 安装
 

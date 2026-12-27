@@ -1,6 +1,11 @@
 import { useCallback, useState } from 'react'
 import { useConfigStore } from '../stores/configStore'
 
+export interface UploadedImage {
+  id: string
+  description: string
+}
+
 export interface ChatMessage {
   role: 'user' | 'assistant' | 'error'
   text: string
@@ -15,9 +20,10 @@ interface SSEPayload {
   message?: string
 }
 
-function buildBody(text: string, imageIds: string[]) {
+function buildBody(text: string, images: UploadedImage[]) {
   const { config, targetModel, llmName } = useConfigStore.getState()
-  const image_description = imageIds.length ? `参考上传图片：${imageIds.join(',')}` : ''
+  const descs = images.filter((i) => i.description).map((i) => i.description).join('；')
+  const image_description = descs ? `参考图片画面描述：${descs}` : ''
   return {
     image_config: config,
     dialogue: text,
@@ -33,14 +39,16 @@ export function useChatStream(onFinal: (prompt: string) => void) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [streaming, setStreaming] = useState(false)
   const [stage, setStage] = useState<ChatStage | null>(null)
-  const [lastInput, setLastInput] = useState<{ text: string; imageIds: string[] } | null>(null)
+  const [lastInput, setLastInput] = useState<{ text: string; images: UploadedImage[] } | null>(
+    null,
+  )
 
   const sendMessage = useCallback(
-    async (text: string, imageIds: string[] = []) => {
-      setLastInput({ text, imageIds })
+    async (text: string, images: UploadedImage[] = []) => {
+      setLastInput({ text, images })
       setMessages((m) => [
         ...m,
-        { role: 'user', text, images: imageIds.map((id) => `${API_BASE}/uploads/${id}`) },
+        { role: 'user', text, images: images.map((i) => `${API_BASE}/uploads/${i.id}`) },
       ])
       setStreaming(true)
       setStage(null)
@@ -48,7 +56,7 @@ export function useChatStream(onFinal: (prompt: string) => void) {
         const resp = await fetch(`${API_BASE}/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(buildBody(text, imageIds)),
+          body: JSON.stringify(buildBody(text, images)),
         })
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
         if (!resp.body) throw new Error('无响应流')
@@ -78,7 +86,7 @@ export function useChatStream(onFinal: (prompt: string) => void) {
   )
 
   const retry = useCallback(() => {
-    if (lastInput) sendMessage(lastInput.text, lastInput.imageIds)
+    if (lastInput) sendMessage(lastInput.text, lastInput.images)
   }, [lastInput, sendMessage])
 
   return { messages, streaming, stage, sendMessage, retry }

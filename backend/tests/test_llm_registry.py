@@ -1,6 +1,12 @@
 import pytest
 
-from app.llm.registry import MODEL_REGISTRY, NoSuitableModel, model_available, pick_model
+from app.llm.registry import (
+    MODEL_REGISTRY,
+    NoSuitableModel,
+    model_available,
+    pick_model,
+    pick_vision_model,
+)
 
 
 def test_registry_has_vision_and_non_vision():
@@ -35,3 +41,23 @@ def test_no_suitable_model():
         # 构造一个空注册表场景：直接调内部逻辑
         from app.llm.registry import _pick_from
         _pick_from({}, needs_vision=True, preferred=None)
+
+
+def test_pick_vision_model_respects_available_keys(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
+    assert pick_vision_model() == "qwen-vl-plus"
+
+
+def test_pick_vision_model_prefers_openai_when_both_set(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
+    assert pick_vision_model() == "gpt-4o"
+
+
+def test_pick_vision_model_no_keys_raises(monkeypatch):
+    for k in ("OPENAI_API_KEY", "DEEPSEEK_API_KEY", "DASHSCOPE_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    with pytest.raises(NoSuitableModel):
+        pick_vision_model()
