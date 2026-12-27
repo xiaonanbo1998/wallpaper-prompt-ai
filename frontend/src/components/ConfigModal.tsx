@@ -24,8 +24,12 @@ export default function ConfigModal({ open, onClose }: { open: boolean; onClose:
   const [savingProvider, setSavingProvider] = useState<string | null>(null)
 
   const reload = async () => {
-    setRows(await getKeys())
-    setDrafts({})
+    try {
+      setRows(await getKeys())
+      setDrafts({})
+    } catch {
+      message.error('无法加载密钥配置，请确认后端已启动')
+    }
   }
 
   useEffect(() => {
@@ -52,7 +56,12 @@ export default function ConfigModal({ open, onClose }: { open: boolean; onClose:
   }
 
   const remove = async (provider: string) => {
-    await deleteKey(provider)
+    try {
+      await deleteKey(provider)
+    } catch {
+      message.error('删除失败，请确认后端已启动')
+      return
+    }
     message.success('已删除')
     await reload()
     await refreshModels()
