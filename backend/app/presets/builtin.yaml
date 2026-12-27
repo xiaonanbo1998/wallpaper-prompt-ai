@@ -1,0 +1,29 @@
+- name: 赛博朋克夜景
+  aspect_ratio: "16:9"
+  resolution: 4K
+  style: 赛博朋克
+  color_tone: 冷色霓虹
+  texture: 写实渲染
+  extra: ""
+  target_model: kling
+  remark: 霓虹灯都市夜景壁纸
+
+- name: 极简自然晨光
+  aspect_ratio: "21:9"
+  resolution: 2K
+  style: 极简摄影
+  color_tone: 暖色柔光
+  texture: 胶片颗粒
+  extra: ""
+  target_model: gpt
+  remark: 宽幅晨光风景
+
+- name: 吉卜力手绘
+  aspect_ratio: "16:9"
+  resolution: 1080p
+  style: 吉卜力
+  color_tone: 明亮清新
+  texture: 手绘水彩
+  extra: ""
+  target_model: jimeng
+  remark: 动画风格插画壁纸
