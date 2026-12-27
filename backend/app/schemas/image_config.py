@@ -16,7 +16,7 @@ class ImageConfig(BaseModel):
     @field_validator("aspect_ratio")
     @classmethod
     def check_ratio(cls, v: str) -> str:
-        if v not in ALLOWED_RATIOS:
+        if v and v not in ALLOWED_RATIOS:  # "" 表示未设置（对话源占位），放行
             raise ValueError(f"aspect_ratio 必须是 {sorted(ALLOWED_RATIOS)} 之一")
         return v
 

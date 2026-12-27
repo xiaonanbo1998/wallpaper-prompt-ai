@@ -16,6 +16,11 @@ def test_image_config_rejects_bad_ratio():
         ImageConfig(aspect_ratio="7:3")
 
 
+def test_image_config_allows_empty_ratio_as_unset():
+    c = ImageConfig(aspect_ratio="")
+    assert c.aspect_ratio == ""
+
+
 def test_target_model_values():
     assert TargetModel("gpt") is TargetModel.GPT
     assert TargetModel.KLING.value == "kling"
