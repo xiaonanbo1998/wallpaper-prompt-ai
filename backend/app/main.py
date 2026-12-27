@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from pathlib import Path
 
+from app.api.chat import router as chat_router
 from app.api.library import router as library_router
 from app.api.models import router as models_router
 from app.api.uploads import router as uploads_router
@@ -11,6 +12,7 @@ app = FastAPI(title="Wallpaper Prompt Agent")
 app.include_router(models_router)
 app.include_router(library_router)
 app.include_router(uploads_router)
+app.include_router(chat_router)
 
 
 @app.on_event("startup")
