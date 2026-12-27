@@ -45,28 +45,22 @@ def draft_node(state: ChatState, llm) -> dict:
     result = draft_chain.invoke([SystemMessage(content=SYSTEM_DRAFT),
                                  HumanMessage(content=user_content)])
     config = _as_config(state["image_config"])
-    prompt = format_prompt(config, result.scene_description,
-                           TargetModel(state["target_model"]))
-    return {"scene": result.scene_description, "prompt": prompt}
+    scene = result.scene_description
+    # 空场景不拼接 prompt，交给 critique→refine 处理（format_prompt 对空场景会抛错）
+    prompt = (format_prompt(config, scene, TargetModel(state["target_model"]))
+              if scene.strip() else "")
+    return {"scene": scene, "prompt": prompt}
 
 
 def critique_node(state: ChatState) -> dict:
-    config = _as_config(state["image_config"])
     scene, issues = state.get("scene", ""), []
     if not scene.strip():
         issues.append("场景描述为空")
-    # 参数缺失检查只在首轮做：refine 修不了参数，再查一遍只会死循环
-    if not state.get("refined", False):
-        for label, value in (("风格", config.style), ("色调", config.color_tone),
-                             ("质感", config.texture)):
-            if not value:
-                issues.append(f"{label}未设置")
     return {"issues": issues}
 
 
 def refine_node(state: ChatState, llm) -> dict:
-    # 只修一轮：参数缺失属于用户配置问题，回传 issues 由上层提示；
-    # 场景为空时重试一次生成
+    # 只修一轮：场景为空时重试一次生成，无论结果如何都终止
     out = {"refined": True}
     if not state.get("scene", "").strip():
         out.update(draft_node(state, llm))
@@ -74,4 +68,4 @@ def refine_node(state: ChatState, llm) -> dict:
 
 
 def should_refine(state: ChatState) -> str:
-    return "refine" if state.get("issues") else "done"
+    return "refine" if state.get("issues") and not state.get("refined") else "done"
