@@ -1,0 +1,4 @@
+# 复制为 config.yaml 按需覆盖
+image_config:
+  aspect_ratio: "16:9"
+  resolution: "1080p"
