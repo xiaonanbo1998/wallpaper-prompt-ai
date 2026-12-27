@@ -1132,6 +1132,7 @@ class ChatState(TypedDict):
     scene: str
     prompt: str
     issues: list[str]
+    refined: bool  # 只修一轮门控
 ```
 
 `backend/app/graph/nodes.py`:
@@ -1189,27 +1190,23 @@ def draft_node(state: ChatState, llm) -> dict:
 
 
 def critique_node(state: ChatState) -> dict:
-    config = _as_config(state["image_config"])
+    # 风格/色调/质感是可选字段：用户不设置是合法选择，参数完整性归前端表单管。
+    # 图内只检查真正的缺陷：场景为空。
     scene, issues = state.get("scene", ""), []
     if not scene.strip():
         issues.append("场景描述为空")
-    for label, value in (("风格", config.style), ("色调", config.color_tone),
-                         ("质感", config.texture)):
-        if not value:
-            issues.append(f"{label}未设置")
     return {"issues": issues}
 
 
 def refine_node(state: ChatState, llm) -> dict:
-    # 只修一轮：参数缺失属于用户配置问题，回传 issues 由上层提示；
-    # 场景为空时重试一次生成
+    # 只修一轮：场景为空时重试一次生成
     if not state.get("scene", "").strip():
         return draft_node(state, llm)
     return {}
 
 
 def should_refine(state: ChatState) -> str:
-    return "refine" if state.get("issues") else "done"
+    return "refine" if state.get("issues") and not state.get("refined") else "done"
 ```
 
 `backend/app/graph/builder.py`:
