@@ -46,3 +46,12 @@ def test_all_keys_merges_known_providers(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     secrets.set_key("deepseek", "sk-d")
     assert secrets.all_keys() == {"deepseek": "sk-d"}
+
+
+def test_registry_uses_secrets_key(monkeypatch):
+    from app.llm import registry
+
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    secrets.set_key("openai", "sk-from-file")
+    llm = registry.get_llm("gpt-4o")
+    assert llm is not None

@@ -9,6 +9,13 @@ from app.llm.registry import (
 )
 
 
+@pytest.fixture(autouse=True)
+def tmp_secrets(tmp_path, monkeypatch):
+    """隔离 secrets.json，避免读到真实 data/secrets.json 中的 key。"""
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "app.db"))
+    yield tmp_path
+
+
 def test_registry_has_vision_and_non_vision():
     assert any(m.vision for m in MODEL_REGISTRY.values())
     assert any(not m.vision for m in MODEL_REGISTRY.values())
@@ -61,3 +68,12 @@ def test_pick_vision_model_no_keys_raises(monkeypatch):
         monkeypatch.delenv(k, raising=False)
     with pytest.raises(NoSuitableModel):
         pick_vision_model()
+
+
+def test_get_llm_raises_without_key(monkeypatch):
+    from app.llm import registry
+
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("DB_PATH", "/nonexistent-tmp-secrets-dir/app.db")
+    with pytest.raises(registry.NoSuitableModel, match="缺少 API key"):
+        registry.get_llm("gpt-4o")

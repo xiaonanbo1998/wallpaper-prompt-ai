@@ -1,19 +1,14 @@
-import os
-from typing import Literal
-
 from pydantic import BaseModel
 
 from app.schemas.image_config import TargetModel
+from app.services import secrets
 
-PROVIDER_ENV = {"openai": "OPENAI_API_KEY", "deepseek": "DEEPSEEK_API_KEY",
-                "dashscope": "DASHSCOPE_API_KEY"}
-
-VISION_SUFFIX = "-vision"
+VISION_SUFFIX = "-vision"  # 预留
 
 
 class ModelInfo(BaseModel):
     name: str
-    provider: Literal["openai", "deepseek", "dashscope"]
+    provider: str
     vision: bool
 
 
@@ -25,7 +20,6 @@ MODEL_REGISTRY: dict[str, ModelInfo] = {
     "qwen-vl-plus": ModelInfo(name="qwen-vl-plus", provider="dashscope", vision=True),
 }
 
-# 目标模型 → 驱动 LLM 的默认偏好（生成中文提示词优先国内模型）
 TARGET_DEFAULTS: dict[TargetModel, str] = {
     TargetModel.GPT: "gpt-4o",
     TargetModel.KLING: "deepseek-chat",
@@ -55,27 +49,33 @@ def pick_model(needs_vision: bool, preferred: str | None = None) -> str:
 
 
 def pick_vision_model() -> str:
-    """按 API key 可用性挑选视觉模型，避免在未配置 key 时 500。"""
-    vision_models = [n for n, m in MODEL_REGISTRY.items() if m.vision]
-    for name in vision_models:
-        if model_available(MODEL_REGISTRY[name]):
+    for name, info in MODEL_REGISTRY.items():
+        if info.vision and model_available(info):
             return name
     raise NoSuitableModel("没有可用的视觉模型（需配置 OPENAI_API_KEY 或 DASHSCOPE_API_KEY）")
 
 
 def model_available(info: ModelInfo) -> bool:
-    return bool(os.environ.get(PROVIDER_ENV[info.provider]))
+    return bool(secrets.get_key(info.provider))
+
+
+def build_chat_model(provider: str, key: str, name: str, temperature: float = 0.7):
+    """provider → ChatModel，key 显式传入。验证与常规调用共用。"""
+    if provider == "openai":
+        from langchain_openai import ChatOpenAI
+        return ChatOpenAI(model=name, api_key=key, temperature=temperature)
+    if provider == "deepseek":
+        from langchain_deepseek import ChatDeepSeek
+        return ChatDeepSeek(model=name, api_key=key, temperature=temperature)
+    from langchain_community.chat_models.tongyi import ChatTongyi
+    return ChatTongyi(model=name, dashscope_api_key=key, temperature=temperature)
 
 
 def get_llm(name: str):
     info = MODEL_REGISTRY.get(name)
     if info is None:
         raise KeyError(f"未注册的模型: {name}")
-    if info.provider == "openai":
-        from langchain_openai import ChatOpenAI
-        return ChatOpenAI(model=name, temperature=0.7)
-    if info.provider == "deepseek":
-        from langchain_deepseek import ChatDeepSeek
-        return ChatDeepSeek(model=name, temperature=0.7)
-    from langchain_community.chat_models.tongyi import ChatTongyi
-    return ChatTongyi(model=name, temperature=0.7)
+    key = secrets.get_key(info.provider)
+    if not key:
+        raise NoSuitableModel(f"模型 {name} 缺少 API key，请在界面设置中配置")
+    return build_chat_model(info.provider, key, name)

@@ -60,7 +60,7 @@ async def chat(req: ChatRequest, session: Session = Depends(get_session)):
             info = MODEL_REGISTRY[llm_name]
             if not model_available(info):
                 # 缺 key（无论显式指定还是自动选型）：立刻给出明确错误
-                raise RuntimeError(f"模型 {llm_name} 缺少 API key，请先在 .env 配置")
+                raise RuntimeError(f"模型 {llm_name} 缺少 API key，请点击右上角 ⚙ 设置配置")
             llm = get_llm(llm_name)
             yield _sse("stage", {"stage": "parsing"})
             graph = build_graph(llm=llm)
