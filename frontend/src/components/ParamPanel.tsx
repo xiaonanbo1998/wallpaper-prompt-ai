@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { AutoComplete, Card, Col, Form, Input, Row, Select } from 'antd'
-import { getJSON } from '../api/client'
-import { useConfigStore } from '../stores/configStore'
+import { useConfigStore, type ModelInfoDTO } from '../stores/configStore'
 
 const RATIOS = ['16:9', '9:16', '1:1', '4:3', '21:9']
 const RESOLUTIONS = ['1080p', '2K', '4K']
@@ -15,23 +14,15 @@ const TARGET_MODELS = [
   { value: 'jimeng', label: '即梦' },
 ] as const
 
-interface LLMModelInfo {
-  name: string
-  provider: string
-  vision: boolean
-  available: boolean
-}
-
 function LLMSelect() {
   const llmName = useConfigStore((s) => s.llmName)
   const setLLMName = useConfigStore((s) => s.setLLMName)
-  const [models, setModels] = useState<LLMModelInfo[]>([])
+  const models: ModelInfoDTO[] = useConfigStore((s) => s.models)
+  const refreshModels = useConfigStore((s) => s.refreshModels)
 
   useEffect(() => {
-    getJSON<LLMModelInfo[]>('/models')
-      .then(setModels)
-      .catch(() => setModels([]))
-  }, [])
+    refreshModels()
+  }, [refreshModels])
 
   return (
     <Select

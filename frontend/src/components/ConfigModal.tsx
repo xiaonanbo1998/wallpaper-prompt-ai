@@ -1,0 +1,96 @@
+import { DeleteOutlined } from '@ant-design/icons'
+import { Button, Input, Modal, Space, Tag, message } from 'antd'
+import { useEffect, useState } from 'react'
+import { deleteKey, getKeys, saveKey } from '../api/settings'
+import type { KeyInfo } from '../api/settings'
+import { useConfigStore } from '../stores/configStore'
+
+const PROVIDER_LABELS: Record<string, string> = {
+  openai: 'OpenAI（GPT 系）',
+  deepseek: 'DeepSeek',
+  dashscope: '阿里云百炼（千问）',
+}
+
+const PROVIDER_HINTS: Record<string, string> = {
+  openai: 'OPENAI_API_KEY，sk- 开头',
+  deepseek: 'DEEPSEEK_API_KEY，sk- 开头',
+  dashscope: 'DASHSCOPE_API_KEY，sk- 开头',
+}
+
+export default function ConfigModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const refreshModels = useConfigStore((s) => s.refreshModels)
+  const [rows, setRows] = useState<KeyInfo[]>([])
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [savingProvider, setSavingProvider] = useState<string | null>(null)
+
+  const reload = async () => {
+    setRows(await getKeys())
+    setDrafts({})
+  }
+
+  useEffect(() => {
+    if (open) reload()
+  }, [open])
+
+  const maskKey = (k: string | null) =>
+    k && k.length > 8 ? `${k.slice(0, 3)}******${k.slice(-4)}` : (k ?? '')
+
+  const save = async (provider: string) => {
+    const key = (drafts[provider] ?? '').trim()
+    if (!key) return
+    setSavingProvider(provider)
+    try {
+      await saveKey(provider, key)
+      message.success(`${PROVIDER_LABELS[provider]} key 已验证并保存`)
+      await reload()
+      await refreshModels()
+    } catch (e) {
+      message.error(`保存失败：${(e as Error).message}`)
+    } finally {
+      setSavingProvider(null)
+    }
+  }
+
+  const remove = async (provider: string) => {
+    await deleteKey(provider)
+    message.success('已删除')
+    await reload()
+    await refreshModels()
+  }
+
+  return (
+    <Modal title="⚙ LLM 设置" open={open} onCancel={onClose} footer={null} width={560}>
+      <p style={{ color: '#999', fontSize: 12 }}>
+        填入 API key 后点击保存，系统会真实调用一次 API 验证有效性。key 保存在本地 data/secrets.json，不会上传。
+      </p>
+      {rows.map((r) => (
+        <div key={r.provider} style={{ marginBottom: 16 }}>
+          <Space>
+            <b>{PROVIDER_LABELS[r.provider] ?? r.provider}</b>
+            {r.configured ? <Tag color="green">已配置</Tag> : <Tag>未配置</Tag>}
+            {r.configured && (
+              <Button size="small" danger icon={<DeleteOutlined />} onClick={() => remove(r.provider)}>
+                删除
+              </Button>
+            )}
+          </Space>
+          <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+            <Input.Password
+              visibilityToggle
+              placeholder={r.configured ? maskKey(r.key) : PROVIDER_HINTS[r.provider]}
+              value={drafts[r.provider] ?? ''}
+              onChange={(e) => setDrafts((d) => ({ ...d, [r.provider]: e.target.value }))}
+            />
+            <Button type="primary" loading={savingProvider === r.provider}
+              disabled={!(drafts[r.provider] ?? '').trim()} onClick={() => save(r.provider)}>
+              保存
+            </Button>
+          </div>
+          <div style={{ color: '#bbb', fontSize: 11, marginTop: 2 }}>
+            {r.configured && !(drafts[r.provider] ?? '') ? `当前：${maskKey(r.key)}（点击输入框修改）` : PROVIDER_HINTS[r.provider]}
+          </div>
+        </div>
+      ))}
+    </Modal>
+  )
+}
