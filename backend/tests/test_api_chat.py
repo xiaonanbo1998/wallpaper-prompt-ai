@@ -44,6 +44,9 @@ def test_chat_stream(tmp_path, monkeypatch):
         return g.compile()
 
     monkeypatch.setattr(chat_mod, "build_graph", fake_build)
+    # 可用性检查前置：测试环境必须存在 key，get_llm 用桩替代避免真实构造
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setattr(chat_mod, "get_llm", lambda name: None)
     client = TestClient(app)
     resp = client.post("/api/chat", json={
         "image_config": {"aspect_ratio": "16:9", "resolution": "4K"},
@@ -76,6 +79,9 @@ def test_chat_error_event(monkeypatch):
         raise RuntimeError("api down")
 
     monkeypatch.setattr(chat_mod, "build_graph", boom)
+    # 通过可用性检查，让 build_graph 的异常触发错误事件
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setattr(chat_mod, "get_llm", lambda name: None)
     client = TestClient(app)
     resp = client.post("/api/chat", json={
         "image_config": {"aspect_ratio": "16:9"}, "dialogue": "", "target_model": "gpt"})
@@ -83,6 +89,23 @@ def test_chat_error_event(monkeypatch):
     err = next(d for k, d in events if k == "error")
     assert err["code"] == "llm_error"
     assert err["retryable"] is True
+    assert err["message"] == "api down"
+
+
+def test_chat_missing_key_friendly_error(monkeypatch):
+    from app.api import chat as chat_mod
+
+    # 请求显式指定 gpt-4o，但无 OPENAI_API_KEY → 拦截并提示
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    client = TestClient(app)
+    resp = client.post("/api/chat", json={
+        "image_config": {"aspect_ratio": "16:9"}, "dialogue": "",
+        "target_model": "gpt", "llm_name": "gpt-4o"})
+    events = parse_sse(resp.text)
+    err = next(d for k, d in events if k == "error")
+    assert err["code"] == "llm_error"
+    assert err["retryable"] is True
+    assert "缺少 API key" in err["message"]
 
 
 def test_resolve_preset_user_template_wins(tmp_path, monkeypatch):

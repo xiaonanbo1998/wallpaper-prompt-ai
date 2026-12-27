@@ -58,14 +58,10 @@ async def chat(req: ChatRequest, session: Session = Depends(get_session)):
             llm_name = req.llm_name or pick_model(
                 needs_vision=False, preferred=TARGET_DEFAULTS.get(req.target_model))
             info = MODEL_REGISTRY[llm_name]
-            if req.llm_name and not model_available(info):
-                # 用户显式指定的模型缺 key：立刻给出明确错误
+            if not model_available(info):
+                # 缺 key（无论显式指定还是自动选型）：立刻给出明确错误
                 raise RuntimeError(f"模型 {llm_name} 缺少 API key，请先在 .env 配置")
-            if model_available(info):
-                llm = get_llm(llm_name)
-            else:
-                # 未显式指定且无 key：交给 build_graph 自行解析，届时统一走错误事件
-                llm = None
+            llm = get_llm(llm_name)
             yield _sse("stage", {"stage": "parsing"})
             graph = build_graph(llm=llm)
             state = {
