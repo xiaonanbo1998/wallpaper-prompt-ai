@@ -1,0 +1,22 @@
+import pytest
+from pydantic import ValidationError
+
+from app.schemas.image_config import ImageConfig, TargetModel
+
+
+def test_image_config_defaults():
+    c = ImageConfig()
+    assert c.aspect_ratio == "16:9"
+    assert c.resolution == "1080p"
+    assert c.style == ""
+
+
+def test_image_config_rejects_bad_ratio():
+    with pytest.raises(ValidationError):
+        ImageConfig(aspect_ratio="7:3")
+
+
+def test_target_model_values():
+    assert TargetModel("gpt") is TargetModel.GPT
+    assert TargetModel.KLING.value == "kling"
+    assert TargetModel.JIMENG.value == "jimeng"
