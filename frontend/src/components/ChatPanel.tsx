@@ -44,6 +44,7 @@ export default function ChatPanel() {
   }, [])
 
   const send = async () => {
+    if (streaming) return
     if (!text.trim() && imageIds.length === 0) return
     await sendMessage(text, imageIds)
     setText('')
@@ -85,6 +86,7 @@ export default function ChatPanel() {
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="描述你想要的壁纸，可粘贴截图（Ctrl+V）或拖拽图片"
+          onDragOver={(e) => e.preventDefault()}
           onDrop={async (e) => {
             const f = e.dataTransfer.files[0]
             if (f?.type.startsWith('image/')) {

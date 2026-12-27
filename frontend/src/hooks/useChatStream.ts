@@ -59,10 +59,14 @@ export function useChatStream(onFinal: (prompt: string) => void) {
           const { done, value } = await reader.read()
           if (done) break
           buf += decoder.decode(value, { stream: true })
-          const blocks = buf.split('\n\n')
+          const blocks = buf.split(/\r?\n\r?\n/)
           buf = blocks.pop() ?? ''
           for (const block of blocks) handleBlock(block, setMessages, onFinal, setStage)
         }
+        const leftover = buf
+          .split(/\r?\n\r?\n/)
+          .find((b) => b.includes('event: ') && b.includes('data: '))
+        if (leftover) handleBlock(leftover, setMessages, onFinal, setStage)
       } catch (e) {
         setMessages((m) => [...m, { role: 'error', text: `网络错误：${e}` }])
       } finally {
