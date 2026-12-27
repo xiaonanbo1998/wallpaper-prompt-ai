@@ -19,7 +19,7 @@ class ModelInfo(BaseModel):
 
 MODEL_REGISTRY: dict[str, ModelInfo] = {
     "gpt-4o": ModelInfo(name="gpt-4o", provider="openai", vision=True),
-    "gpt-4o-mini": ModelInfo(name="gpt-4o-mini", provider="openai", vision=False),
+    "gpt-4o-mini": ModelInfo(name="gpt-4o-mini", provider="openai", vision=True),
     "deepseek-chat": ModelInfo(name="deepseek-chat", provider="deepseek", vision=False),
     "qwen-plus": ModelInfo(name="qwen-plus", provider="dashscope", vision=False),
     "qwen-vl-plus": ModelInfo(name="qwen-vl-plus", provider="dashscope", vision=True),
