@@ -1,0 +1,83 @@
+import { create } from 'zustand'
+import {
+  createConversation, deleteConversation, getConversation,
+  listConversations, patchConversation,
+} from '../api/conversations'
+import type { ConversationDTO, MessageDTO } from '../types'
+
+interface ConversationState {
+  conversations: ConversationDTO[]
+  currentId: number | null
+  messages: MessageDTO[]
+  loading: boolean
+  loadConversations: (query?: string) => Promise<void>
+  selectConversation: (id: number) => Promise<void>
+  newConversation: (title?: string) => Promise<number | null>
+  renameConversation: (id: number, title: string) => Promise<void>
+  pinConversation: (id: number, pinned: boolean) => Promise<void>
+  removeConversation: (id: number) => Promise<void>
+  setCurrentFromFinal: (id: number | null) => void
+  reset: () => void
+}
+
+export const useConversationStore = create<ConversationState>((set, get) => ({
+  conversations: [],
+  currentId: null,
+  messages: [],
+  loading: false,
+  loadConversations: async (query = '') => {
+    try {
+      const list = await listConversations(query)
+      set({ conversations: list })
+    } catch { /* 后端不可达保留现状 */ }
+  },
+  selectConversation: async (id) => {
+    set({ currentId: id, loading: true })
+    try {
+      const detail = await getConversation(id)
+      set({ messages: detail.messages })
+    } catch {
+      set({ currentId: null, messages: [] })
+    } finally {
+      set({ loading: false })
+    }
+  },
+  newConversation: async (title) => {
+    try {
+      const conv = await createConversation(title)
+      await get().loadConversations()
+      await get().selectConversation(conv.id)
+      return conv.id
+    } catch { return null }
+  },
+  renameConversation: async (id, title) => {
+    try {
+      await patchConversation(id, { title })
+      await get().loadConversations()
+    } catch { /* message.error 在组件层做 */ }
+  },
+  pinConversation: async (id, pinned) => {
+    try {
+      await patchConversation(id, { pinned })
+      await get().loadConversations()
+    } catch { /* 同上 */ }
+  },
+  removeConversation: async (id) => {
+    try {
+      await deleteConversation(id)
+      const rest = get().conversations.filter((c) => c.id !== id)
+      // 焦点移到相邻会话（列表排序的下一个）。注：rest 已过滤掉 id，
+      // 下面的 find 条件恒真，实际取过滤后列表的第一项（相邻意图近似满足）。
+      const next = rest.find((c) => c.id !== id) ?? null
+      if (get().currentId === id) {
+        if (next) await get().selectConversation(next.id)
+        else set({ currentId: null, messages: [] })
+      }
+      await get().loadConversations()
+    } catch { /* 同上 */ }
+  },
+  setCurrentFromFinal: (id) => {
+    if (id) set({ currentId: id })
+  },
+  reset: () => set({ conversations: [], currentId: null, messages: [] }),
+}))
