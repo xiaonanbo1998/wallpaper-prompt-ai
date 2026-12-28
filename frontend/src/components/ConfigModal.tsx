@@ -9,12 +9,14 @@ const PROVIDER_LABELS: Record<string, string> = {
   openai: 'OpenAI（GPT 系）',
   deepseek: 'DeepSeek',
   dashscope: '阿里云百炼（千问）',
+  ark: '火山引擎（豆包）',
 }
 
 const PROVIDER_HINTS: Record<string, string> = {
   openai: 'OPENAI_API_KEY，sk- 开头',
   deepseek: 'DEEPSEEK_API_KEY，sk- 开头',
   dashscope: 'DASHSCOPE_API_KEY，sk- 开头',
+  ark: 'ARK_API_KEY，ark- 开头，模型需在方舟控制台开通',
 }
 
 export default function ConfigModal({ open, onClose }: { open: boolean; onClose: () => void }) {

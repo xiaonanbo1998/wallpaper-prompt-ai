@@ -42,7 +42,7 @@ def test_corrupt_file_treated_as_empty(tmp_path):
 
 
 def test_all_keys_merges_known_providers(monkeypatch):
-    for name in ("OPENAI_API_KEY", "DEEPSEEK_API_KEY", "DASHSCOPE_API_KEY"):
+    for name in ("OPENAI_API_KEY", "DEEPSEEK_API_KEY", "DASHSCOPE_API_KEY", "ARK_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     secrets.set_key("deepseek", "sk-d")
     assert secrets.all_keys() == {"deepseek": "sk-d"}
