@@ -54,7 +54,8 @@ export default function ChatPanel() {
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
-  }, [])
+    // addFiles 闭包依赖 staged 计算 room，不加入依赖会读到过期 staged 导致超张数
+  }, [addFiles])
 
   const removeStaged = (index: number) => {
     setStaged((cur) => {
