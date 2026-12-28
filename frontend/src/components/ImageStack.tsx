@@ -93,7 +93,7 @@ export default function ImageStack({ images, onAdd, onRemove, onDeleteInPreview,
         }}
       />
       {/* 空态：整格即上传入口 */}
-      {images.length === 0 && (
+      {images.length === 0 && !disabled && (
         <div
           style={{ width: 96, minHeight: 104, border: '1px dashed #444', borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#888', fontSize: 22, cursor: 'pointer' }}
           onClick={() => fileRef.current?.click()}
@@ -116,7 +116,8 @@ export default function ImageStack({ images, onAdd, onRemove, onDeleteInPreview,
               <DeleteOutlined
                 onClick={() => {
                   onDeleteInPreview(info.current)
-                  if (images.length <= 1) setPreviewIndex(-1)
+                  const remaining = images.length - 1
+                  setPreviewIndex(remaining <= 0 ? -1 : Math.min(info.current, remaining - 1))
                 }}
                 style={{ cursor: 'pointer' }}
               />
