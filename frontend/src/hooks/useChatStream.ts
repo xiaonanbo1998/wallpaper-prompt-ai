@@ -1,12 +1,10 @@
 import { useCallback, useRef, useState } from 'react'
 import { useConfigStore, type ImageConfig } from '../stores/configStore'
 import { useConversationStore } from '../stores/conversationStore'
-import type { ImagePurpose } from '../components/PurposeTag'
 
 export interface UploadedImage {
   id: string
   description: string
-  purpose: ImagePurpose
 }
 
 export interface ChatMessage {
@@ -55,7 +53,6 @@ function buildBody(text: string, images: UploadedImage[], conversationId: number
     dialogue: text,
     image_description: descs, // 后端 parse_config 统一加「参考图：」前缀
     image_ids: images.map((i) => i.id),
-    image_purposes: images.map((i) => i.purpose),
     target_model: targetModel,
     llm_name: llmName || undefined,
     conversation_id: conversationId ?? undefined,
@@ -96,7 +93,6 @@ export function useChatStream(
         role: 'user',
         text,
         images: images.map((i) => `${API_BASE}/uploads/${i.id}`),
-        purposes: images.map((i) => i.purpose),
       })
       setStreaming(true)
       setStage(null)

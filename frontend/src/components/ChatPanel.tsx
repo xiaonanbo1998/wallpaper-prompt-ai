@@ -1,26 +1,19 @@
-import { Button, Upload, message } from 'antd'
+import { Button, message } from 'antd'
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import PurposeTag, { type ImagePurpose } from './PurposeTag'
 import ResultCard from './ResultCard'
-import SuggestionCard from './SuggestionCard'
-import { useChatStream } from '../hooks/useChatStream'
+import ImageStack, { type StagedImage } from './ImageStack'
+import ConfigToolbar from './ConfigToolbar'
+import { useChatStream, type UploadedImage } from '../hooks/useChatStream'
 import { useConversationStore } from '../stores/conversationStore'
 import { useConfigStore } from '../stores/configStore'
-import type { ImageConfig } from '../stores/configStore'
+import { uploadImage, UploadError } from '../api/uploads'
 
-const API_BASE = '/api'
-
-export interface UploadedImage {
-  id: string
-  description: string
-  purpose: ImagePurpose
-}
+const MAX_IMAGES = 3
 
 export default function ChatPanel() {
   const [text, setText] = useState('')
-  const [imageIds, setImageIds] = useState<UploadedImage[]>([])
-  const [suggestion, setSuggestion] = useState<Partial<ImageConfig> | null>(null)
+  const [staged, setStaged] = useState<StagedImage[]>([])
   const messages = useConversationStore((s) => s.messages)
   const loading = useConversationStore((s) => s.loading)
   const pendingDraftText = useConfigStore((s) => s.pendingDraftText)
@@ -29,60 +22,85 @@ export default function ChatPanel() {
     message.success('提示词已生成'),
   )
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const uploadingRef = useRef(false)
 
-  // 模板/参数面板点选后，把配置摘要填入输入框（可再编辑补充）
+  // 模板/预设套用后，配置摘要填入输入框（保留现有行为）
   useEffect(() => {
     if (pendingDraftText === null) return
     setText((cur) => {
       const prefix = takeDraftText() ?? ''
-      // 已有同类前缀时替换而不是无限追加
       const stripped = cur.replace(/^按以下配置生成：.*?(?=（|$)/s, '').trimStart()
       return stripped ? `${prefix}\n${stripped}` : prefix
     })
     inputRef.current?.focus()
   }, [pendingDraftText, takeDraftText])
 
-  const upload = async (file: File, purpose: ImagePurpose = 'analyze'): Promise<UploadedImage> => {
-    const fd = new FormData()
-    fd.append('file', file)
-    fd.append('purpose', 'analyze') // 后端统一分析；purpose 只在前端语义层
-    const resp = await fetch(`${API_BASE}/uploads`, { method: 'POST', body: fd })
-    if (!resp.ok) {
-      const detail = (await resp.json().catch(() => null))?.detail
-      message.error(detail ?? '上传失败')
-      throw new Error(detail ?? '上传失败')
-    }
-    const body = await resp.json()
-    if (body.analysis?.suggested_config && purpose === 'analyze') {
-      setSuggestion(body.analysis.suggested_config)
-    }
-    return { id: body.image_id as string, description: (body.analysis?.description as string) ?? '', purpose }
+  const addFiles = (files: File[]) => {
+    const room = MAX_IMAGES - staged.length
+    const accepted = files.slice(0, Math.max(room, 0))
+    if (files.length > room) message.warning(`最多 ${MAX_IMAGES} 张图片`)
+    if (accepted.length === 0) return
+    setStaged((cur) => [
+      ...cur,
+      ...accepted.map((f) => ({ file: f, objectUrl: URL.createObjectURL(f), status: 'ready' as const })),
+    ])
   }
 
-  // 粘贴截图
+  // 粘贴截图（前端暂存，不请求后端）
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      const file = Array.from(e.clipboardData?.files ?? [])[0]
-      if (file?.type.startsWith('image/'))
-        upload(file)
-          .then((img) => setImageIds((v) => [...v, img]))
-          .catch(() => {})
+      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'))
+      if (files.length > 0) addFiles(files)
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
   }, [])
 
+  const removeStaged = (index: number) => {
+    setStaged((cur) => {
+      URL.revokeObjectURL(cur[index].objectUrl)
+      return cur.filter((_, i) => i !== index)
+    })
+  }
+
   const send = async () => {
-    if (streaming) return
-    if (!text.trim() && imageIds.length === 0) return
-    await sendMessage(text, imageIds)
+    if (streaming || uploadingRef.current) return
+    const usable = staged.filter((s) => s.status !== 'error')
+    if (!text.trim() && usable.length === 0) return
+    uploadingRef.current = true
+    // 上传中状态反馈：把全部待传张置为 uploading
+    setStaged((cur) => cur.map((s) => (s.status === 'error' ? s : { ...s, status: 'uploading' as const })))
+    const uploaded: UploadedImage[] = []
+    let failed = 0
+    for (const s of usable) {
+      try {
+        uploaded.push(await uploadImage(s.file, 'analyze'))
+      } catch (e) {
+        if (e instanceof UploadError && e.kind === 'analysis') {
+          try {
+            uploaded.push(await uploadImage(s.file, 'reference')) // 降级：跳过分析拿 id
+          } catch {
+            failed++
+          }
+        } else {
+          failed++
+        }
+      }
+    }
+    uploadingRef.current = false
+    if (failed > 0) {
+      message.warning(`${failed} 张图片上传失败，已跳过（可删除红框图后重试）`)
+      setStaged((cur) => cur.map((s) => (s.status === 'uploading' ? { ...s, status: 'error', errorMsg: '上传失败' } : s)))
+    } else {
+      setStaged((cur) => { cur.forEach((s) => URL.revokeObjectURL(s.objectUrl)); return [] })
+    }
+    if (uploaded.length === 0 && usable.length > 0 && !text.trim()) return // 全失败且无文字
+    await sendMessage(text, uploaded)
     setText('')
-    setImageIds([])
   }
 
   return (
     <div className="chat-area">
-      {suggestion && <SuggestionCard suggestion={suggestion} onClose={() => setSuggestion(null)} />}
       <div className="chat-messages">
         {messages.map((m, i) => (
           <div key={i} className={`msg ${m.role === 'user' ? 'user' : 'assistant'}`}>
@@ -92,16 +110,9 @@ export default function ChatPanel() {
                 <div className="bubble">{m.text}</div>
                 {m.images && m.images.length > 0 && (
                   <div className="thumb-row">
-                    {m.images.map((url, idx) => (
+                    {m.images.map((url) => (
                       <div key={url} className="thumb">
-                        <img
-                          src={url}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 8 }}
-                        />
-                        <PurposeTag
-                          value={((m.purposes?.[idx] ?? 'analyze') as ImagePurpose)}
-                          readOnly
-                        />
+                        <img src={url} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 8 }} />
                       </div>
                     ))}
                   </div>
@@ -110,9 +121,7 @@ export default function ChatPanel() {
             ) : m.role === 'error' ? (
               <div className="bubble-error">
                 {m.text}
-                <Button size="small" onClick={retry}>
-                  重试
-                </Button>
+                <Button size="small" onClick={retry}>重试</Button>
               </div>
             ) : (
               <ResultCard prompt={m.text} tags={m.tags ?? []} />
@@ -128,60 +137,26 @@ export default function ChatPanel() {
         )}
       </div>
       <div className="input-area">
-        {imageIds.length > 0 && (
-          <div className="pending-thumbs">
-            {imageIds.map((img, idx) => (
-              <div key={img.id} className="pending-thumb">
-                <img
-                  src={`${API_BASE}/uploads/${img.id}`}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 8 }}
-                />
-                <PurposeTag
-                  value={img.purpose}
-                  onChange={(v) =>
-                    setImageIds((arr) => arr.map((x, i) => (i === idx ? { ...x, purpose: v } : x)))
-                  }
-                />
-                <span
-                  className="remove"
-                  onClick={() => setImageIds((arr) => arr.filter((_, i) => i !== idx))}
-                >
-                  ✕
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="input-row">
-          <Upload
-            beforeUpload={(f) => {
-              upload(f)
-                .then((img) => setImageIds((v) => [...v, img]))
-                .catch(() => {})
-              return false
-            }}
-            showUploadList={false}
-          >
-            <button type="button" className="attach-btn">📎</button>
-          </Upload>
-          <div className="input-wrap">
+        <div className="input-bar" style={{ display: 'flex', gap: 12, background: '#1e1e1e', border: '1px solid #333', borderRadius: 14, padding: 12 }}>
+          <ImageStack
+            images={staged}
+            onAdd={addFiles}
+            onRemove={removeStaged}
+            onDeleteInPreview={removeStaged}
+          />
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
             <textarea
               ref={inputRef}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              rows={2}
-              placeholder="描述你想要的壁纸，可粘贴截图（Ctrl+V）或拖拽图片"
+              placeholder="上传参考图、输入文字，描述你想生成的壁纸…（Ctrl+V 粘贴 / 拖拽）"
+              style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', color: 'var(--text, #ddd)', resize: 'none', padding: '2px 0 10px' }}
               onDragOver={(e) => e.preventDefault()}
-              onDrop={async (e) => {
-                const f = e.dataTransfer.files[0]
-                if (f?.type.startsWith('image/')) {
+              onDrop={(e) => {
+                const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith('image/'))
+                if (files.length > 0) {
                   e.preventDefault()
-                  try {
-                    const img = await upload(f)
-                    setImageIds((v) => [...v, img])
-                  } catch {
-                    /* 错误已在 upload 中提示 */
-                  }
+                  addFiles(files)
                 }
               }}
               onKeyDown={(e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -191,12 +166,21 @@ export default function ChatPanel() {
                 }
               }}
             />
-            <div className="input-hint">Enter 发送 · Shift+Enter 换行 · 每张图片可单独切换用途</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <ConfigToolbar />
+              <button
+                type="button"
+                className="btn-send"
+                disabled={streaming || (!text.trim() && staged.every((s) => s.status !== 'ready'))}
+                onClick={send}
+                style={{ marginLeft: 'auto', borderRadius: '50%', width: 38, height: 38 }}
+              >
+                {streaming ? '…' : '➤'}
+              </button>
+            </div>
           </div>
-          <button type="button" className="btn-send" disabled={streaming} onClick={send}>
-            {streaming ? '生成中' : '发送'}
-          </button>
         </div>
+        <div className="input-hint">Enter 发送 · Shift+Enter 换行 · 图片发送时才上传（最多 3 张）</div>
       </div>
     </div>
   )

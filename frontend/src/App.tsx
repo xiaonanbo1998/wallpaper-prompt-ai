@@ -4,21 +4,11 @@ import { useEffect, useState } from 'react'
 import ChatPanel from './components/ChatPanel'
 import ConfigModal from './components/ConfigModal'
 import ConversationSidebar from './components/ConversationSidebar'
-import ParamPanel from './components/ParamPanel'
-import PresetCards from './components/PresetCards'
 import { useConversationStore } from './stores/conversationStore'
 import { useConfigStore } from './stores/configStore'
 
-const TARGET_MODELS: { value: 'gpt' | 'kling' | 'jimeng'; label: string }[] = [
-  { value: 'gpt', label: 'GPT系' },
-  { value: 'kling', label: '可灵' },
-  { value: 'jimeng', label: '即梦' },
-]
-
 export default function App() {
   const refreshModels = useConfigStore((s) => s.refreshModels)
-  const targetModel = useConfigStore((s) => s.targetModel)
-  const setTargetModel = useConfigStore((s) => s.setTargetModel)
   const llmName = useConfigStore((s) => s.llmName)
   const setLLMName = useConfigStore((s) => s.setLLMName)
   const models = useConfigStore((s) => s.models)
@@ -40,13 +30,6 @@ export default function App() {
           壁纸提示词 <small>只生成提示词 · 本机工具</small>
         </span>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <Select
-            value={targetModel}
-            onChange={setTargetModel}
-            options={TARGET_MODELS}
-            style={{ width: 110 }}
-            size="small"
-          />
           <Select
             value={llmName || undefined}
             onChange={setLLMName}
@@ -73,14 +56,6 @@ export default function App() {
         </div>
         <div id="chat-panel" style={{ minWidth: 0, height: '100%' }}>
           <ChatPanel />
-        </div>
-        <div id="param-sidebar" className="param-sidebar">
-          <div className="param-section">
-            <PresetCards />
-          </div>
-          <div className="param-section">
-            <ParamPanel />
-          </div>
         </div>
       </div>
       <ConfigModal open={configOpen} onClose={() => setConfigOpen(false)} />
