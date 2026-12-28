@@ -100,14 +100,14 @@ export function useChatStream(
           const blocks = buf.split(/\r?\n\r?\n/)
           buf = blocks.pop() ?? ''
           for (const block of blocks) {
-            handleBlock(block, lastConfig.current, onFinal, setStage, onConversationId)
+            handleBlock(block, lastConfig.current, convId, onFinal, setStage, onConversationId)
           }
         }
         const leftover = buf
           .split(/\r?\n\r?\n/)
           .find((b) => b.includes('event: ') && b.includes('data: '))
         if (leftover) {
-          handleBlock(leftover, lastConfig.current, onFinal, setStage, onConversationId)
+          handleBlock(leftover, lastConfig.current, convId, onFinal, setStage, onConversationId)
         }
       } catch (e) {
         append({ role: 'error', text: `网络错误：${e}` })
@@ -129,6 +129,7 @@ export function useChatStream(
 function handleBlock(
   block: string,
   tags: { key: string; label: string }[],
+  convId: number | null,
   onFinal: (p: string) => void,
   setStage: (s: ChatStage | null) => void,
   onConversationId?: (conversationId: number | undefined) => void,
@@ -151,15 +152,24 @@ function handleBlock(
   } else if (event === 'final') {
     const prompt = payload.prompt
     if (typeof prompt === 'string') {
-      append({ role: 'assistant', text: prompt, tags })
+      // 守卫：流式期间用户切换会话会覆盖 store.messages，此时 append 会把结果串进错误会话
+      // （后端已持久化到发起会话，切回时由 selectConversation 重拉自愈）
+      if (useConversationStore.getState().currentId === convId) {
+        append({ role: 'assistant', text: prompt, tags })
+      }
       onFinal(prompt)
-      if (typeof payload.conversation_id === 'number') {
+      // 新会话首轮（convId 为 null）才把流式返回的 id 设为当前会话，避免打断用户已切换的目标
+      if (convId === null && typeof payload.conversation_id === 'number') {
         useConversationStore.getState().setCurrentFromFinal(payload.conversation_id)
+      }
+      if (typeof payload.conversation_id === 'number') {
         useConversationStore.getState().loadConversations()
       }
       onConversationId?.(payload.conversation_id)
     }
   } else if (event === 'error') {
-    append({ role: 'error', text: `生成失败：${payload.message ?? '未知错误'}` })
+    if (useConversationStore.getState().currentId === convId) {
+      append({ role: 'error', text: `生成失败：${payload.message ?? '未知错误'}` })
+    }
   }
 }

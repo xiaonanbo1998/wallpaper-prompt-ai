@@ -137,3 +137,10 @@ body {
   justify-content: center;
   cursor: pointer;
 }
+
+/* ---- 输入区 ---- */
+.input-area {
+  padding: 14px 24px 18px;
+  border-top: 1px solid #d9dcdb;
+  background: #fff;
+}
