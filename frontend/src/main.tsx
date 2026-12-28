@@ -7,7 +7,7 @@ import App from './App.tsx'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ConfigProvider theme={{ token: { colorPrimary: '#04535e', borderRadius: 8 } }} locale={zhCN}>
+    <ConfigProvider theme={{ token: { colorPrimary: '#067987', borderRadius: 8 } }} locale={zhCN}>
       <App />
     </ConfigProvider>
   </StrictMode>,

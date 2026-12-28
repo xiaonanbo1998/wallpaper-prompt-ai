@@ -1,4 +1,5 @@
 from langchain_core.messages import HumanMessage, SystemMessage
+from langgraph.config import get_stream_writer
 from pydantic import BaseModel
 
 from app.formatters import format_prompt
@@ -36,7 +37,9 @@ def parse_config(state: ChatState) -> dict:
 
 
 def draft_node(state: ChatState, llm) -> dict:
-    draft_chain = llm.with_structured_output(PromptDraft)
+    # 流式：llm.stream 逐 chunk 产出场景描述，get_stream_writer 透传给 chat 端点
+    # （langgraph stream_mode="custom"；测试/直调 graph.invoke 时 writer 为 no-op）
+    writer = get_stream_writer()
     hist = state.get("history") or []
     hist_lines = "\n".join(f"[{'用户' if h['role'] == 'user' else '助手'}] {h['text']}"
                            for h in hist)
@@ -46,14 +49,32 @@ def draft_node(state: ChatState, llm) -> dict:
         f"用户对话：{state.get('dialogue') or '（无）'}\n"
         f"参考图描述：{state.get('image_description') or '（无）'}"
     )
-    result = draft_chain.invoke([SystemMessage(content=SYSTEM_DRAFT),
-                                 HumanMessage(content=user_content)])
+    messages = [SystemMessage(content=SYSTEM_DRAFT), HumanMessage(content=user_content)]
+    scene_parts: list[str] = []
+    for chunk in llm.stream(messages):
+        token = _chunk_text(chunk)
+        if token:
+            scene_parts.append(token)
+            if writer:
+                writer(token)
+    scene = "".join(scene_parts)
     config = _as_config(state["image_config"])
-    scene = result.scene_description
     # 空场景不拼接 prompt，交给 critique→refine 处理（format_prompt 对空场景会抛错）
     prompt = (format_prompt(config, scene, TargetModel(state["target_model"]))
               if scene.strip() else "")
     return {"scene": scene, "prompt": prompt}
+
+
+def _chunk_text(chunk) -> str:
+    """langchain chunk → 文本（content 可能是 str 或分块列表）。"""
+    content = getattr(chunk, "content", chunk)
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(
+            b.get("text", "") if isinstance(b, dict) else str(b) for b in content
+        )
+    return str(content) if content else ""
 
 
 def critique_node(state: ChatState) -> dict:

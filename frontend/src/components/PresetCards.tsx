@@ -7,7 +7,7 @@ import { useConfigStore } from '../stores/configStore'
 export default function PresetCards() {
   const [presets, setPresets] = useState<PresetDTO[]>([])
   const [templates, setTemplates] = useState<PresetDTO[]>([])
-  const { applySuggestion, config, targetModel, setTargetModel } = useConfigStore()
+  const { applySuggestion, config, targetModel, setTargetModel, queueDraftText } = useConfigStore()
 
   useEffect(() => {
     listPresets().then(setPresets)
@@ -18,6 +18,8 @@ export default function PresetCards() {
     applySuggestion({ aspect_ratio: p.aspect_ratio, resolution: p.resolution,
       style: p.style, color_tone: p.color_tone, texture: p.texture, extra: p.extra })
     setTargetModel(p.target_model as never)
+    // applySuggestion/setTargetModel 是异步 set，摘要生成放在下一拍以读到新值
+    setTimeout(() => queueDraftText(`预设「${p.name}」已应用`), 0)
     message.success(`已应用预设：${p.name}`)
   }
 
@@ -27,13 +29,13 @@ export default function PresetCards() {
   }
 
   return (
-    <div style={{ padding: '14px 16px', borderBottom: '1px solid #d9dcdb' }}>
-      <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 10 }}>预设模板</div>
+    <div>
+      <div className="section-title">预设模板</div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         {presets.map((p) => (
           <div key={p.name} className="preset-chip" onClick={() => apply(p)}>
             <div style={{ fontSize: 12.5, fontWeight: 500 }}>{p.name}</div>
-            <div style={{ fontSize: 10.5, color: '#4c4c4c' }}>{p.target_model} · {p.aspect_ratio}</div>
+            <div style={{ fontSize: 10.5, color: 'var(--muted)' }}>{p.target_model} · {p.aspect_ratio}</div>
           </div>
         ))}
         {templates.map((p) => (

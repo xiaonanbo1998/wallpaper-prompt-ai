@@ -130,8 +130,20 @@ async def chat(req: ChatRequest, session: Session = Depends(get_session)):
             "history": history,
             "refined": False,
         }
-        yield _sse("stage", {"stage": "drafting"})
-        result = await graph.ainvoke(state)
+        # 流式：draft 节点经 langgraph custom writer 透传场景增量（delta），
+        # values 通道拿最终结果。首个增量前补发 drafting 阶段事件。
+        result: dict = {}
+        drafting_sent = False
+        async for mode, chunk in graph.astream(state, stream_mode=["custom", "values"]):
+            if mode == "custom":
+                if not drafting_sent:
+                    drafting_sent = True
+                    yield _sse("stage", {"stage": "drafting"})
+                yield _sse("delta", {"text": chunk})
+            else:
+                result = chunk  # 每个节点完成后的全量 state，最后一个即终态
+        if not drafting_sent:
+            yield _sse("stage", {"stage": "drafting"})
         saved_id = _persist_turn(session, req.conversation_id, req.dialogue,
                                  image_ids=req.image_ids,
                                  purposes=_normalize_purposes(req.image_purposes,

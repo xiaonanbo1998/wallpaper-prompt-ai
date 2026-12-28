@@ -1,22 +1,19 @@
 from typing import ClassVar
 
 from langchain_core.language_models import FakeListChatModel
+from langchain_core.messages import AIMessageChunk
 
 from app.graph.builder import build_graph
 from app.schemas.image_config import ImageConfig, TargetModel
 
 
+def _chunk(text: str):
+    """单 chunk 包装（draft_node 读取 .content）。"""
+    return AIMessageChunk(content=text)
+
+
 class FakeStructuredLLM(FakeListChatModel):
-    """FakeListChatModel + with_structured_output 支持。"""
-    def with_structured_output(self, schema, **kwargs):
-        class FakeStructured:
-            def __init__(self, parent):
-                self.parent = parent
-                self._i = 0
-            def invoke(self, messages):
-                from app.graph.nodes import PromptDraft
-                return PromptDraft(scene_description="未来都市雨夜霓虹街景")
-        return FakeStructured(self)
+    """FakeListChatModel：draft_node 走 llm.stream，按 responses 依次产出场景文本。"""
 
 
 def test_graph_happy_path():
@@ -50,17 +47,16 @@ def test_critique_flags_empty_scene_only():
 
 
 def test_graph_terminates_after_one_refine_on_empty_scene():
-    from app.graph.nodes import PromptDraft
+    from app.graph.nodes import PromptDraft  # noqa: F401 兼容既有引用
 
-    class EmptyThenRealLLM(FakeStructuredLLM):
+    class EmptyThenRealLLM(FakeListChatModel):
+        """首次 stream 返回空场景，第二次返回真实场景。"""
         calls: ClassVar[int] = 0
-        def with_structured_output(self, schema, **kwargs):
-            class C:
-                def invoke(self, messages):
-                    EmptyThenRealLLM.calls += 1
-                    scene = "最终场景描述" if EmptyThenRealLLM.calls > 1 else ""
-                    return PromptDraft(scene_description=scene)
-            return C()
+
+        def stream(self, messages):
+            EmptyThenRealLLM.calls += 1
+            scene = "最终场景描述" if EmptyThenRealLLM.calls > 1 else ""
+            yield _chunk(scene)
 
     llm = EmptyThenRealLLM(responses=["unused"])
     EmptyThenRealLLM.calls = 0

@@ -1,10 +1,9 @@
 import { SettingOutlined } from '@ant-design/icons'
-import { Button, Layout, Select } from 'antd'
+import { Button, Select } from 'antd'
 import { useEffect, useState } from 'react'
 import ChatPanel from './components/ChatPanel'
 import ConfigModal from './components/ConfigModal'
 import ConversationSidebar from './components/ConversationSidebar'
-import HistoryList from './components/HistoryList'
 import ParamPanel from './components/ParamPanel'
 import PresetCards from './components/PresetCards'
 import { useConversationStore } from './stores/conversationStore'
@@ -35,37 +34,28 @@ export default function App() {
   }, [refreshModels, loadConversations])
 
   return (
-    <Layout style={{ minHeight: '100vh' }}>
-      <Layout.Header
-        style={{
-          color: '#2b3a3c',
-          background: '#fff',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          borderBottom: '1px solid #d9dcdb',
-          height: 56,
-          lineHeight: '56px',
-          padding: '0 16px',
-        }}
-      >
-        <span style={{ fontWeight: 650, fontSize: 17 }}>壁纸提示词</span>
+    <>
+      <header className="app-header" style={{ height: 'var(--header-h)' }}>
+        <span className="brand">
+          壁纸提示词 <small>只生成提示词 · 本机工具</small>
+        </span>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <Select
             value={targetModel}
             onChange={setTargetModel}
             options={TARGET_MODELS}
-            style={{ width: 120 }}
-            size="middle"
+            style={{ width: 110 }}
+            size="small"
           />
           <Select
             value={llmName || undefined}
             onChange={setLLMName}
             placeholder="选择 LLM"
-            style={{ width: 180 }}
+            style={{ width: 200 }}
+            size="small"
             options={models.map((m) => ({
               value: m.name,
-              label: `${m.name} (${m.available ? '可用' : '缺 key'})`,
+              label: `${m.name}${m.available ? '' : '（缺 key）'}`,
               disabled: !m.available,
             }))}
           />
@@ -73,27 +63,27 @@ export default function App() {
             type="text"
             icon={<SettingOutlined />}
             onClick={() => setConfigOpen(true)}
-            style={{ color: '#2b3a3c' }}
+            style={{ color: 'var(--muted)' }}
           />
         </div>
-      </Layout.Header>
-      <Layout.Content style={{ display: 'flex', height: 'calc(100vh - 56px)' }}>
-        <div id="conversation-sidebar" style={{ width: 240, borderRight: '1px solid #d9dcdb' }}>
+      </header>
+      <div className="app-layout">
+        <div id="conversation-sidebar" className="conv-sidebar">
           <ConversationSidebar />
         </div>
-        <div id="chat-panel" style={{ flex: 1, minWidth: 0, height: '100%' }}>
+        <div id="chat-panel" style={{ minWidth: 0, height: '100%' }}>
           <ChatPanel />
         </div>
-        <div
-          id="param-sidebar"
-          style={{ width: 320, borderLeft: '1px solid #d9dcdb', overflowY: 'auto' }}
-        >
-          <PresetCards />
-          <ParamPanel />
-          <HistoryList />
+        <div id="param-sidebar" className="param-sidebar">
+          <div className="param-section">
+            <PresetCards />
+          </div>
+          <div className="param-section">
+            <ParamPanel />
+          </div>
         </div>
-      </Layout.Content>
+      </div>
       <ConfigModal open={configOpen} onClose={() => setConfigOpen(false)} />
-    </Layout>
+    </>
   )
 }

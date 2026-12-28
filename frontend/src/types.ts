@@ -11,15 +11,6 @@ export interface PresetDTO {
   remark: string
 }
 
-export interface HistoryDTO {
-  id: number
-  prompt: string
-  image_config_json: string
-  target_model: string
-  llm_used: string
-  created_at: string
-}
-
 export interface ConversationDTO {
   id: number
   title: string

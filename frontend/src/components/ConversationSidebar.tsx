@@ -45,13 +45,13 @@ export default function ConversationSidebar() {
         borderRadius: 8,
         cursor: 'pointer',
         marginBottom: 2,
-        background: currentId === c.id ? '#e2ecec' : 'transparent',
+        background: currentId === c.id ? 'var(--accent-soft)' : 'transparent',
         display: 'flex',
         flexDirection: 'column',
         gap: 2,
       }}
       onMouseEnter={(e) => {
-        if (currentId !== c.id) e.currentTarget.style.background = '#f7f7f7'
+        if (currentId !== c.id) e.currentTarget.style.background = 'var(--bg)'
       }}
       onMouseLeave={(e) => {
         if (currentId !== c.id) e.currentTarget.style.background = 'transparent'
@@ -72,7 +72,7 @@ export default function ConversationSidebar() {
         />
       ) : (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          {c.pinned && <PushpinOutlined style={{ fontSize: 11, color: '#4c4c4c' }} />}
+          {c.pinned && <PushpinOutlined style={{ fontSize: 11, color: 'var(--muted)' }} />}
           <span
             style={{
               flex: 1,
@@ -81,7 +81,7 @@ export default function ConversationSidebar() {
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
-              color: currentId === c.id ? '#04535e' : 'inherit',
+              color: currentId === c.id ? 'var(--accent)' : 'inherit',
             }}
           >
             {c.title}
@@ -122,7 +122,7 @@ export default function ConversationSidebar() {
           </span>
         </div>
       )}
-      <div style={{ fontSize: 11, color: '#4c4c4c' }}>
+      <div style={{ fontSize: 11, color: 'var(--muted)' }}>
         {new Date(c.updated_at).toLocaleDateString()}
       </div>
     </div>
@@ -155,7 +155,7 @@ export default function ConversationSidebar() {
         {pinned.length > 0 && rest.length > 0 && <div className="conv-group-label">最近</div>}
         {rest.map(renderItem)}
         {conversations.length === 0 && (
-          <div style={{ color: '#4c4c4c', fontSize: 12, padding: 16, textAlign: 'center' }}>
+          <div style={{ color: 'var(--muted)', fontSize: 12, padding: 16, textAlign: 'center' }}>
             还没有会话，发送第一条消息即可自动创建
           </div>
         )}

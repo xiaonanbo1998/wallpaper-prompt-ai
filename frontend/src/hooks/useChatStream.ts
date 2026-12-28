@@ -15,6 +15,7 @@ export interface ChatMessage {
   images?: string[] // /api/uploads/{id} URL
   purposes?: string[]
   tags?: { key: string; label: string }[]
+  streaming?: boolean // 流式中的助手占位消息（final 到达后转正）
 }
 
 export type ChatStage = 'parsing' | 'drafting'
@@ -23,6 +24,7 @@ interface SSEPayload {
   stage?: string
   prompt?: string
   message?: string
+  text?: string // delta 增量
   conversation_id?: number
 }
 
@@ -31,6 +33,19 @@ const API_BASE = '/api'
 // 追加一条消息到当前会话（hook 与 SSE 回调共用；含 error 角色等仅前端存在的形态）
 const append = (msg: ChatMessage) =>
   useConversationStore.setState((s) => ({ messages: [...s.messages, msg] }))
+
+// 流式期间把增量拼进「流式中的助手消息」：没有则先占位一条（含发送时刻参数 tags），
+// 切换会话/重拉时由守卫保证不再写入
+const appendDelta = (text: string, tags: { key: string; label: string }[]) => {
+  useConversationStore.setState((s) => {
+    const last = s.messages[s.messages.length - 1]
+    if (last && last.role === 'assistant' && last.streaming) {
+      const updated = { ...last, text: last.text + text }
+      return { messages: [...s.messages.slice(0, -1), updated] }
+    }
+    return { messages: [...s.messages, { role: 'assistant', text, tags, streaming: true } as ChatMessage] }
+  })
+}
 
 function buildBody(text: string, images: UploadedImage[], conversationId: number | null) {
   const { config, targetModel, llmName } = useConfigStore.getState()
@@ -164,11 +179,20 @@ function handleBlock(
   }
   if (event === 'stage') {
     setStage(payload.stage === 'parsing' || payload.stage === 'drafting' ? payload.stage : null)
+  } else if (event === 'delta') {
+    if (payload.text && guarded()) appendDelta(payload.text, tags)
   } else if (event === 'final') {
     const prompt = payload.prompt
     if (typeof prompt === 'string') {
       if (guarded()) {
-        append({ role: 'assistant', text: prompt, tags })
+        // final 转正：替换流式占位消息（避免场景与参数拼接重复渲染两次）
+        useConversationStore.setState((s) => {
+          const last = s.messages[s.messages.length - 1]
+          if (last && last.role === 'assistant' && last.streaming) {
+            return { messages: [...s.messages.slice(0, -1), { ...last, text: prompt, streaming: false }] }
+          }
+          return { messages: [...s.messages, { role: 'assistant', text: prompt, tags }] }
+        })
       }
       onFinal(prompt)
       // 新会话首轮（convId 为 null）才把流式返回的 id 设为当前会话，避免打断用户已切换的目标

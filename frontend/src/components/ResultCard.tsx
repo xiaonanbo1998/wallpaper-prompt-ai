@@ -33,7 +33,7 @@ export default function ResultCard({
       {tags.length > 0 && (
         <div className="rc-tags">
           {tags.map((t) => (
-            <span key={t.key} className="tag">
+            <span key={t.key} className={`tag${t.key === 'ar' || t.key === 'res' ? ' key' : ''}`}>
               {t.label}
             </span>
           ))}
