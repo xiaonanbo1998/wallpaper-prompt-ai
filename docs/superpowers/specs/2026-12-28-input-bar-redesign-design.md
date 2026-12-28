@@ -46,9 +46,9 @@
 ```
 点击发送（有文字或有图）
   ① 逐张 POST /api/uploads（purpose=analyze）
-     - 422/网络失败 → 该张标红，可移除或单独重试；其余正常发送
-     - 503 分析失败 → 重试 1 次；仍失败 → 该张改发 purpose=reference 重传
-       （后端已支持：跳过分析直接存盘返回 image_id），降级为"仅图片无描述"继续发送
+     - 422/网络失败 → 该张标红，可移除；其余正常发送
+     - 503 分析失败 → 该张改发 purpose=reference 重传
+       （后端跳过分析直接存盘返回 image_id），降级为"仅图片无描述"继续发送
   ② 收集 {id, description}[]
   ③ POST /api/chat（dialogue + image_description 组合 + 配置）→ SSE 流式渲染
 无文字且无图 → 发送按钮禁用
