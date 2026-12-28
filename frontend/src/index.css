@@ -1,3 +1,35 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* ---- 视觉 token（重设计全局约束）---- */
+:root {
+  --accent: #04535e;
+  --accent-soft: #e2ecec;
+  --ink: #2b3a3c;
+  --muted: #4c4c4c;
+  --divider: #d9dcdb;
+}
+
+/* preflight 已禁用，清掉浏览器默认外边距以便全屏布局 */
+body {
+  margin: 0;
+}
+
+/* ---- 会话侧栏 ---- */
+/* 操作按钮默认隐藏，悬停会话项时显示（显隐只由 CSS 控制） */
+.conv-actions {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.conv-item:hover .conv-actions {
+  opacity: 1;
+}
+
+/* 置顶 / 最近 分组标签 */
+.conv-group-label {
+  font-size: 11px;
+  color: #4c4c4c;
+  padding: 10px 6px 4px;
+  letter-spacing: 0.04em;
+}
