@@ -155,7 +155,7 @@ export default function ChatPanel() {
         )}
       </div>
       <div className="input-area">
-        <div className="input-bar" style={{ display: 'flex', gap: 12, background: '#1e1e1e', border: '1px solid #333', borderRadius: 14, padding: 12 }}>
+        <div className="input-bar">
           <ImageStack
             images={staged}
             onAdd={addFiles}
@@ -168,7 +168,7 @@ export default function ChatPanel() {
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder="上传参考图、输入文字，描述你想生成的壁纸…（Ctrl+V 粘贴 / 拖拽）"
-              style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', color: 'var(--text, #ddd)', resize: 'none', padding: '2px 0 10px' }}
+              className="composer-text"
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith('image/'))

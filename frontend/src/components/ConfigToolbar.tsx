@@ -30,14 +30,10 @@ function Chip({ label, value, dim, compact, open: openProp, onOpenChange, childr
   const open = openProp ?? openState
   const setOpen = onOpenChange ?? setOpenState
   return (
-    <Popover content={children} trigger="click" open={open} onOpenChange={setOpen}
-      arrow={false} overlayInnerStyle={{ background: '#232323', border: '1px solid #3a3a3a', color: '#ddd' }}>
-      <span className="jm-chip"
-        style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4,
-          padding: compact ? '2px 8px' : '4px 10px', borderRadius: 14, fontSize: compact ? 11 : 12,
-          background: '#2a2a2a', color: '#bbb', userSelect: 'none' }}>
-        {dim && !value ? <span style={{ color: '#888' }}>{label} ▾</span>
-          : <>{label} {value && <span style={{ color: '#fff' }}>{value}</span>} ▾</>}
+    <Popover content={children} trigger="click" open={open} onOpenChange={setOpen} arrow={false}>
+      <span className="cfg-chip" style={{ padding: compact ? '2px 8px' : undefined, fontSize: compact ? 11 : undefined }}>
+        {dim && !value ? <>{label} ▾</>
+          : <>{label} {value && <span className="val">{value}</span>} ▾</>}
       </span>
     </Popover>
   )
@@ -48,24 +44,20 @@ function RatioResolutionPopover() {
   const set = (k: 'aspect_ratio' | 'resolution', v: string) => { setField(k, v); queueDraftText() }
   return (
     <div style={{ width: 300 }}>
-      <div className="jm-label" style={{ fontSize: 11, color: '#888', marginBottom: 6 }}>画幅比例</div>
+      <div className="cfg-label">画幅比例</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6 }}>
         {RATIOS_8.map((r) => {
           const [w, h] = RATIO_SHAPES[r]
           const active = config.aspect_ratio === r
           return (
-            <div key={r} onClick={() => set('aspect_ratio', r)}
-              style={{ padding: '7px 2px', borderRadius: 8, textAlign: 'center', fontSize: 11, cursor: 'pointer',
-                background: active ? '#2c4a6e' : '#2a2a2a',
-                color: active ? '#fff' : '#bbb',
-                border: active ? '1px solid #4a7ab5' : '1px solid transparent' }}>
-              <span style={{ display: 'inline-block', width: w, height: h, border: '1.5px solid currentColor', borderRadius: 2, marginBottom: 3 }} />
+            <div key={r} className={`cfg-ratio${active ? ' sel' : ''}`} onClick={() => set('aspect_ratio', r)}>
+              <span className="shape" style={{ width: w, height: h }} />
               <br />{r}
             </div>
           )
         })}
       </div>
-      <div className="jm-label" style={{ fontSize: 11, color: '#888', margin: '12px 0 6px' }}>分辨率</div>
+      <div className="cfg-label" style={{ marginTop: 12 }}>分辨率</div>
       <Segmented block value={config.resolution}
         onChange={(v) => set('resolution', v as string)}
         options={RESOLUTIONS} />
@@ -105,17 +97,15 @@ function PresetList({ onApply }: { onApply: (p: PresetDTO) => void }) {
         message.success('已保存当前配置为模板')
       }}>💾 存当前配置为模板</Button>
       {presets.map((p) => (
-        <div key={p.name} onClick={() => onApply(p)}
-          style={{ padding: '6px 10px', borderRadius: 8, background: '#2a2a2a', cursor: 'pointer', fontSize: 12 }}>
+        <div key={p.name} className="cfg-card" onClick={() => onApply(p)}>
           <b>{p.name}</b> <Tag style={{ marginInlineEnd: 0 }}>{p.target_model}</Tag>
-          <div style={{ color: '#999' }}>{p.remark}</div>
+          <div style={{ color: 'var(--muted)' }}>{p.remark}</div>
         </div>
       ))}
       {templates.map((p) => (
-        <div key={`t-${p.id ?? p.name}`} onClick={() => onApply(p)}
-          style={{ padding: '6px 10px', borderRadius: 8, background: '#243a52', cursor: 'pointer', fontSize: 12, position: 'relative' }}>
+        <div key={`t-${p.id ?? p.name}`} className="cfg-card template" onClick={() => onApply(p)}>
           <b>{p.name}</b> <Tag style={{ marginInlineEnd: 0 }}>我的</Tag>
-          <span style={{ position: 'absolute', right: 8, top: 6, color: '#c66', fontSize: 11 }}
+          <span className="del"
             onClick={(e) => {
               e.stopPropagation()
               if (p.id == null) return
@@ -148,7 +138,7 @@ export default function ConfigToolbar({ compact }: { compact?: boolean }) {
   }
 
   return (
-    <div className="jm-toolbar" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
       <Chip compact={compact} label="🖼 比例·分辨率" value={`${config.aspect_ratio} · ${config.resolution}`}>
         <RatioResolutionPopover />
       </Chip>

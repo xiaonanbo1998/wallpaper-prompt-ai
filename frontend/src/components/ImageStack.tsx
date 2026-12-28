@@ -34,29 +34,28 @@ export default function ImageStack({ images, onAdd, onRemove, onDeleteInPreview,
   }
 
   return (
-    <div className="jm-stack" style={{ position: 'relative', width: 120, minHeight: 104, flexShrink: 0 }}>
+    <div className="img-stack">
       {images.map((img, i) => {
         const depth = images.length - 1 - i // 0=最上层
         return (
           <div
             key={img.objectUrl}
-            className="jm-photo"
+            className="img-photo"
             style={{
               left: depth * 22,
               top: -depth * 4,
               zIndex: images.length - depth,
               transform: depth > 0 ? `rotate(${depth * 4}deg)` : undefined,
-              filter: depth > 0 ? 'brightness(.8)' : undefined,
+              filter: depth > 0 ? 'brightness(.85)' : undefined,
               opacity: img.status === 'error' ? 0.45 : 1,
-              outline: img.status === 'error' ? '2px solid #e5484d' : undefined,
+              outline: img.status === 'error' ? '2px solid var(--danger)' : undefined,
             }}
             title={img.errorMsg}
             onClick={() => setPreviewIndex(i)}
           >
             <img src={img.objectUrl} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 6, pointerEvents: 'none' }} />
             <span
-              className="jm-x"
-              style={{ position: 'absolute', top: 3, right: 3, width: 17, height: 17, background: '#000c', borderRadius: '50%', textAlign: 'center', lineHeight: '16px', fontSize: 10, color: '#fff' }}
+              className="img-x"
               onClick={(e) => {
                 e.stopPropagation()
                 onRemove(i)
@@ -68,16 +67,12 @@ export default function ImageStack({ images, onAdd, onRemove, onDeleteInPreview,
         )
       })}
       {images.length > 0 && (
-        <span style={{ position: 'absolute', right: -6, top: -8, zIndex: 10, background: '#3a7bd5', color: '#fff', borderRadius: 10, fontSize: 10, padding: '1px 6px' }}>
+        <span className="img-count">
           {images.length}/{MAX_IMAGES}
         </span>
       )}
       {canAdd && (
-        <div
-          className="jm-add"
-          style={{ position: 'absolute', right: 0, bottom: 0, zIndex: 10, width: 30, height: 30, border: '1px dashed #555', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#888', background: '#1a1a1a', cursor: 'pointer' }}
-          onClick={() => fileRef.current?.click()}
-        >
+        <div className="img-add" style={{ position: 'absolute', right: 0, bottom: 0, zIndex: 10 }} onClick={() => fileRef.current?.click()}>
           <PlusOutlined />
         </div>
       )}
@@ -94,10 +89,7 @@ export default function ImageStack({ images, onAdd, onRemove, onDeleteInPreview,
       />
       {/* 空态：整格即上传入口 */}
       {images.length === 0 && !disabled && (
-        <div
-          style={{ width: 96, minHeight: 104, border: '1px dashed #444', borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#888', fontSize: 22, cursor: 'pointer' }}
-          onClick={() => fileRef.current?.click()}
-        >
+        <div className="img-empty" onClick={() => fileRef.current?.click()}>
           <PlusOutlined />
         </div>
       )}

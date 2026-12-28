@@ -213,6 +213,196 @@ body {
   border-top: 1px solid var(--line);
   background: var(--surface);
 }
+.input-bar {
+  display: flex;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.input-bar:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.composer-text {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--ink);
+  resize: none;
+  padding: 2px 0 10px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  font-family: inherit;
+}
+.composer-text::placeholder {
+  color: var(--muted);
+}
+.cfg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+  user-select: none;
+}
+.cfg-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.cfg-chip .val {
+  color: var(--ink);
+}
+.cfg-chip:hover .val {
+  color: var(--accent);
+}
+
+/* ---- 图片堆叠 ---- */
+.img-stack {
+  position: relative;
+  width: 120px;
+  min-height: 104px;
+  flex-shrink: 0;
+}
+.img-photo {
+  position: absolute;
+  width: 76px;
+  height: 92px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 8px rgba(23, 38, 43, 0.14);
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s;
+  overflow: hidden;
+}
+.img-photo:hover {
+  box-shadow: 0 4px 14px rgba(23, 38, 43, 0.24);
+}
+.img-x {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 17px;
+  height: 17px;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 50%;
+  text-align: center;
+  line-height: 16px;
+  font-size: 10px;
+  color: #fff;
+}
+.img-count {
+  position: absolute;
+  right: -6px;
+  top: -8px;
+  z-index: 10;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: 10px;
+  font-size: 10px;
+  padding: 1px 6px;
+}
+.img-add {
+  width: 30px;
+  height: 30px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.img-add:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.img-empty {
+  width: 96px;
+  min-height: 104px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 22px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.img-empty:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* ---- 悬浮配置框内容 ---- */
+.cfg-label {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.cfg-ratio {
+  padding: 7px 2px;
+  border-radius: 8px;
+  text-align: center;
+  font-size: 11px;
+  cursor: pointer;
+  background: var(--bg);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.cfg-ratio:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.cfg-ratio.sel {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.cfg-ratio .shape {
+  display: inline-block;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  margin-bottom: 3px;
+}
+.cfg-card {
+  position: relative;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  font-size: 12px;
+  transition: border-color 0.15s;
+}
+.cfg-card:hover {
+  border-color: var(--accent);
+}
+.cfg-card.template {
+  background: var(--accent-soft);
+}
+.cfg-card .del {
+  position: absolute;
+  right: 8px;
+  top: 6px;
+  color: var(--danger);
+  font-size: 11px;
+}
+
 .input-hint {
   font-size: 11px;
   color: var(--muted);
