@@ -3,12 +3,14 @@ import {
   createConversation, deleteConversation, getConversation,
   listConversations, patchConversation,
 } from '../api/conversations'
-import type { ConversationDTO, MessageDTO } from '../types'
+import type { ChatMessage } from '../hooks/useChatStream'
+import type { ConversationDTO } from '../types'
 
 interface ConversationState {
   conversations: ConversationDTO[]
   currentId: number | null
-  messages: MessageDTO[]
+  // 渲染模型（含 error 角色、tags 等仅前端存在的形态），历史消息由 MessageDTO 归一而来
+  messages: ChatMessage[]
   loading: boolean
   loadConversations: (query?: string) => Promise<void>
   selectConversation: (id: number) => Promise<void>
@@ -35,7 +37,16 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
     set({ currentId: id, loading: true })
     try {
       const detail = await getConversation(id)
-      set({ messages: detail.messages })
+      // MessageDTO → 渲染模型：无 error 角色、无 tags（历史消息不带发送时刻参数快照）
+      const messages: ChatMessage[] = detail.messages.map((m) => ({
+        role: m.role,
+        text: m.text,
+        ...(m.image_ids.length > 0
+          ? { images: m.image_ids.map((img) => `/api/uploads/${img}`) }
+          : {}),
+        ...(m.purposes.length > 0 ? { purposes: m.purposes } : {}),
+      }))
+      set({ messages })
     } catch {
       set({ currentId: null, messages: [] })
     } finally {
@@ -65,10 +76,10 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
   removeConversation: async (id) => {
     try {
       await deleteConversation(id)
+      const idx = get().conversations.findIndex((c) => c.id === id)
       const rest = get().conversations.filter((c) => c.id !== id)
-      // 焦点移到相邻会话（列表排序的下一个）。注：rest 已过滤掉 id，
-      // 下面的 find 条件恒真，实际取过滤后列表的第一项（相邻意图近似满足）。
-      const next = rest.find((c) => c.id !== id) ?? null
+      // 焦点移到相邻会话（列表排序中紧随其后的一项；被删项是末项时取新末项）
+      const next = rest[Math.min(idx, rest.length - 1)] ?? null
       if (get().currentId === id) {
         if (next) await get().selectConversation(next.id)
         else set({ currentId: null, messages: [] })

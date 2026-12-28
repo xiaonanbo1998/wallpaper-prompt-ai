@@ -33,3 +33,107 @@ body {
   padding: 10px 6px 4px;
   letter-spacing: 0.04em;
 }
+
+/* ---- 图片用途标签 ---- */
+.purpose-tag {
+  padding: 1px 7px;
+  background: #fff;
+  border: 1px solid #d9dcdb;
+  border-radius: 20px;
+  font-size: 10px;
+  color: #4c4c4c;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.12s;
+}
+.purpose-tag:hover {
+  border-color: #04535e;
+  color: #04535e;
+}
+.purpose-tag.basis {
+  border-color: #04535e;
+  color: #04535e;
+}
+.purpose-tag.readonly {
+  cursor: default;
+  opacity: 0.75;
+}
+
+/* ---- 结果卡片 ---- */
+.result-card {
+  max-width: 85%;
+  background: #fff;
+  border: 1px solid #d9dcdb;
+  border-radius: 12px;
+  border-bottom-left-radius: 4px;
+  overflow: hidden;
+}
+.rc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-bottom: 1px solid #d9dcdb;
+  background: #fafafa;
+}
+.rc-title {
+  font-size: 12px;
+  font-weight: 550;
+  color: #04535e;
+}
+.rc-body {
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+.rc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 0 14px 12px;
+}
+.tag {
+  padding: 1px 8px;
+  background: #fafafa;
+  border: 1px solid #d9dcdb;
+  border-radius: 4px;
+  font-size: 11px;
+  color: #4c4c4c;
+}
+
+/* ---- 聊天气泡 / 输入区 ---- */
+.bubble-user {
+  display: inline-block;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border-bottom-right-radius: 4px;
+  background: #04535e;
+  color: #fff;
+  max-width: 72%;
+  text-align: left;
+}
+.bubble-error {
+  display: inline-block;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fdecec;
+  color: #b03030;
+  max-width: 72%;
+  text-align: left;
+}
+.thumb-remove {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #2b3a3c;
+  color: #fff;
+  font-size: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
