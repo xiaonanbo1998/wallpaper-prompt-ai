@@ -31,7 +31,7 @@ function Chip({ label, value, dim, compact, open: openProp, onOpenChange, childr
   const setOpen = onOpenChange ?? setOpenState
   return (
     <Popover content={children} trigger="click" open={open} onOpenChange={setOpen}
-      arrow={false} overlayInnerStyle={{ background: '#232323', border: '1px solid #3a3a3a' }}>
+      arrow={false} overlayInnerStyle={{ background: '#232323', border: '1px solid #3a3a3a', color: '#ddd' }}>
       <span className="jm-chip"
         style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4,
           padding: compact ? '2px 8px' : '4px 10px', borderRadius: 14, fontSize: compact ? 11 : 12,
