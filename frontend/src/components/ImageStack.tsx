@@ -1,20 +1,24 @@
-import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
+import { DeleteOutlined, PlusOutlined, RedoOutlined } from '@ant-design/icons'
 import { Image } from 'antd'
 import { useRef, useState } from 'react'
+import type { UploadedImage } from '../api/uploads'
 
 export interface StagedImage {
   file: File
   objectUrl: string
   status: 'ready' | 'uploading' | 'error'
   errorMsg?: string
+  /** 单独重试成功后缓存的上传结果：send() 直接复用，不再重复上传 */
+  uploaded?: UploadedImage
 }
 
 const MAX_IMAGES = 3
 
-export default function ImageStack({ images, onAdd, onRemove, onDeleteInPreview, disabled }: {
+export default function ImageStack({ images, onAdd, onRemove, onRetry, onDeleteInPreview, disabled }: {
   images: StagedImage[]
   onAdd: (files: File[]) => void
   onRemove: (index: number) => void
+  onRetry: (index: number) => void
   onDeleteInPreview: (index: number) => void
   disabled?: boolean
 }) {
@@ -63,6 +67,18 @@ export default function ImageStack({ images, onAdd, onRemove, onDeleteInPreview,
             >
               ✕
             </span>
+            {img.status === 'error' && (
+              <span
+                className="img-retry"
+                title={img.errorMsg ?? '重试上传'}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onRetry(i)
+                }}
+              >
+                <RedoOutlined />
+              </span>
+            )}
           </div>
         )
       })}

@@ -85,8 +85,8 @@ function PresetList({ onApply }: { onApply: (p: PresetDTO) => void }) {
   const [templates, setTemplates] = useState<PresetDTO[]>([])
 
   useEffect(() => {
-    listPresets().then(setPresets)
-    listTemplates().then(setTemplates)
+    listPresets().then(setPresets).catch(() => message.error('预设加载失败'))
+    listTemplates().then(setTemplates).catch(() => message.error('模板加载失败'))
   }, [])
 
   return (

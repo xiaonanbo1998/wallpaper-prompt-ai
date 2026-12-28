@@ -1,5 +1,5 @@
 import { Button, message } from 'antd'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import ResultCard from './ResultCard'
 import ImageStack, { type StagedImage } from './ImageStack'
@@ -10,6 +10,7 @@ import { useConfigStore } from '../stores/configStore'
 import { uploadImage, UploadError } from '../api/uploads'
 
 const MAX_IMAGES = 3
+const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 
 export default function ChatPanel() {
   const [text, setText] = useState('')
@@ -36,16 +37,21 @@ export default function ChatPanel() {
     })
   }, [pendingDraftText, takeDraftText])
 
-  const addFiles = (files: File[]) => {
-    const room = MAX_IMAGES - staged.length
-    const accepted = files.slice(0, Math.max(room, 0))
-    if (files.length > room) message.warning(`最多 ${MAX_IMAGES} 张图片`)
-    if (accepted.length === 0) return
-    setStaged((cur) => [
-      ...cur,
-      ...accepted.map((f) => ({ file: f, objectUrl: URL.createObjectURL(f), status: 'ready' as const })),
-    ])
-  }
+  const addFiles = useCallback((files: File[]) => {
+    const allowed = files.filter((f) => ALLOWED_TYPES.includes(f.type))
+    const rejected = files.length - allowed.length
+    if (rejected > 0) message.warning(`${rejected} 个文件格式不支持（仅支持 PNG/JPG/WebP）`)
+    setStaged((cur) => {
+      const room = MAX_IMAGES - cur.length
+      const accepted = allowed.slice(0, Math.max(room, 0))
+      if (allowed.length > room) message.warning(`最多 ${MAX_IMAGES} 张图片`)
+      if (accepted.length === 0) return cur
+      return [
+        ...cur,
+        ...accepted.map((f) => ({ file: f, objectUrl: URL.createObjectURL(f), status: 'ready' as const })),
+      ]
+    })
+  }, [])
 
   // 粘贴截图（前端暂存，不请求后端）
   useEffect(() => {
@@ -55,8 +61,31 @@ export default function ChatPanel() {
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
-    // addFiles 闭包依赖 staged 计算 room，不加入依赖会读到过期 staged 导致超张数
   }, [addFiles])
+
+  // 失败图单独重试：成功后缓存上传结果，send() 直接复用
+  const retryStaged = async (index: number) => {
+    const target = staged[index]
+    if (!target || target.status === 'uploading') return
+    setStaged((cur) => cur.map((s, i) => (i === index ? { ...s, status: 'uploading' as const } : s)))
+    try {
+      let result: UploadedImage
+      try {
+        result = await uploadImage(target.file, 'analyze')
+      } catch (e) {
+        if (e instanceof UploadError && e.kind === 'analysis') {
+          result = await uploadImage(target.file, 'reference') // 降级：跳过分析拿 id
+        } else {
+          throw e
+        }
+      }
+      setStaged((cur) => cur.map((s, i) => (i === index ? { ...s, status: 'ready' as const, uploaded: result } : s)))
+    } catch (e) {
+      const detail = e instanceof UploadError ? e.message : '上传失败'
+      setStaged((cur) => cur.map((s, i) => (i === index ? { ...s, status: 'error' as const, errorMsg: detail } : s)))
+      message.error(`重试失败：${detail}`)
+    }
+  }
 
   const removeStaged = (index: number) => {
     setStaged((cur) => {
@@ -69,22 +98,32 @@ export default function ChatPanel() {
 
   const send = async () => {
     if (streaming || uploadingRef.current) return
-    const usable = staged.filter((s) => s.status !== 'error')
+    const usable = staged.filter((s) => s.status !== 'error' || s.uploaded)
     if (!text.trim() && usable.length === 0) return
+    const convIdAtStart = useConversationStore.getState().currentId
     uploadingRef.current = true
-    // 上传中状态反馈：把全部待传张置为 uploading
-    setStaged((cur) => cur.map((s) => (s.status === 'error' ? s : { ...s, status: 'uploading' as const })))
+    // 上传中状态反馈：非 error（且未预上传）的置为 uploading
+    setStaged((cur) => cur.map((s) => (s.status === 'error' || s.uploaded ? s : { ...s, status: 'uploading' as const })))
     const uploaded: UploadedImage[] = []
     const failedUrls = new Set<string>()
     for (const s of usable) {
+      // 单独重试已成功过的：直接复用缓存结果
+      if (s.uploaded) {
+        uploaded.push(s.uploaded)
+        continue
+      }
       // 上传等待期间被用户删除的图：跳过，不上传不计数
       if (removedUrlsRef.current.has(s.objectUrl)) continue
       try {
-        uploaded.push(await uploadImage(s.file, 'analyze'))
+        const r = await uploadImage(s.file, 'analyze')
+        // 等待期间被删除：结果丢弃（后端字节由 TTL 清理兜底）
+        if (!removedUrlsRef.current.has(s.objectUrl)) uploaded.push(r)
       } catch (e) {
+        if (removedUrlsRef.current.has(s.objectUrl)) continue
         if (e instanceof UploadError && e.kind === 'analysis') {
           try {
-            uploaded.push(await uploadImage(s.file, 'reference')) // 降级：跳过分析拿 id
+            const r = await uploadImage(s.file, 'reference') // 降级：跳过分析拿 id
+            if (!removedUrlsRef.current.has(s.objectUrl)) uploaded.push(r)
           } catch {
             failedUrls.add(s.objectUrl)
           }
@@ -110,9 +149,14 @@ export default function ChatPanel() {
       if (uploadedUrls.has(s.objectUrl)) URL.revokeObjectURL(s.objectUrl)
     }
     if (failedUrls.size > 0) {
-      message.warning(`${failedUrls.size} 张图片上传失败，已跳过（可删除红框图后重试）`)
+      message.warning(`${failedUrls.size} 张图片上传失败，可点击红框上的 ↻ 单独重试`)
     }
     if (uploaded.length === 0 && usable.length > 0 && !text.trim()) return // 全失败且无文字
+    // 上传等待期间切换了会话：取消发送，避免把旧会话内容发进新会话
+    if (useConversationStore.getState().currentId !== convIdAtStart) {
+      message.warning('已切换会话，本次发送已取消')
+      return
+    }
     await sendMessage(text, uploaded)
     setText('')
   }
@@ -160,6 +204,7 @@ export default function ChatPanel() {
             images={staged}
             onAdd={addFiles}
             onRemove={removeStaged}
+            onRetry={retryStaged}
             onDeleteInPreview={removeStaged}
           />
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>

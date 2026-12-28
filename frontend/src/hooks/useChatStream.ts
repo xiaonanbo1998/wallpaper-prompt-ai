@@ -1,11 +1,9 @@
 import { useCallback, useRef, useState } from 'react'
 import { useConfigStore, type ImageConfig } from '../stores/configStore'
 import { useConversationStore } from '../stores/conversationStore'
+import type { UploadedImage } from '../api/uploads'
 
-export interface UploadedImage {
-  id: string
-  description: string
-}
+export type { UploadedImage }
 
 export interface ChatMessage {
   role: 'user' | 'assistant' | 'error'

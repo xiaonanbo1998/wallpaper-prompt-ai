@@ -300,6 +300,24 @@ body {
   font-size: 10px;
   color: #fff;
 }
+.img-retry {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 26px;
+  height: 26px;
+  background: var(--accent);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-ink);
+  font-size: 12px;
+}
+.img-retry:hover {
+  filter: brightness(1.1);
+}
 .img-count {
   position: absolute;
   right: -6px;
