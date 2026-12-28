@@ -12,6 +12,8 @@ interface ConversationState {
   // 渲染模型（含 error 角色、tags 等仅前端存在的形态），历史消息由 MessageDTO 归一而来
   messages: ChatMessage[]
   loading: boolean
+  // selectConversation 竞态守卫：每次发起 GET 时递增，过期回填（seq !== fetchSeq）直接丢弃
+  fetchSeq: number
   loadConversations: (query?: string) => Promise<void>
   selectConversation: (id: number) => Promise<void>
   newConversation: (title?: string) => Promise<number | null>
@@ -27,6 +29,7 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
   currentId: null,
   messages: [],
   loading: false,
+  fetchSeq: 0,
   loadConversations: async (query = '') => {
     try {
       const list = await listConversations(query)
@@ -34,9 +37,12 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
     } catch { /* 后端不可达保留现状 */ }
   },
   selectConversation: async (id) => {
+    const seq = ++get().fetchSeq
     set({ currentId: id, loading: true })
     try {
       const detail = await getConversation(id)
+      // 过期回填丢弃：GET 期间用户已切走（fetchSeq 被更新的 selectConversation 递增）
+      if (seq !== get().fetchSeq) return
       // MessageDTO → 渲染模型：无 error 角色、无 tags（历史消息不带发送时刻参数快照）
       const messages: ChatMessage[] = detail.messages.map((m) => ({
         role: m.role,
@@ -48,9 +54,10 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
       }))
       set({ messages })
     } catch {
+      if (seq !== get().fetchSeq) return
       set({ currentId: null, messages: [] })
     } finally {
-      set({ loading: false })
+      if (seq === get().fetchSeq) set({ loading: false })
     }
   },
   newConversation: async (title) => {

@@ -72,6 +72,9 @@ export function useChatStream(
   const sendMessage = useCallback(
     async (text: string, images: UploadedImage[] = []) => {
       const convId = useConversationStore.getState().currentId
+      // 竞态守卫快照：流式期间若发生会话切换（currentId 变化或重新拉取会话使 fetchSeq 递增），
+      // 迟到的 final/error/网络错误不再 append 到已切换的会话
+      const seq = useConversationStore.getState().fetchSeq
       lastConfig.current = tagsFromConfig(useConfigStore.getState().config)
       setLastInput({ text, images })
       append({
@@ -100,18 +103,19 @@ export function useChatStream(
           const blocks = buf.split(/\r?\n\r?\n/)
           buf = blocks.pop() ?? ''
           for (const block of blocks) {
-            handleBlock(block, lastConfig.current, convId, onFinal, setStage, onConversationId)
+            handleBlock(block, lastConfig.current, convId, seq, onFinal, setStage, onConversationId)
           }
         }
         const leftover = buf
           .split(/\r?\n\r?\n/)
           .find((b) => b.includes('event: ') && b.includes('data: '))
         if (leftover) {
-          handleBlock(leftover, lastConfig.current, convId, onFinal, setStage, onConversationId)
+          handleBlock(leftover, lastConfig.current, convId, seq, onFinal, setStage, onConversationId)
         }
       } catch (e) {
         // 与 SSE error/final 事件同一守卫：流式期间切换会话后，网络错误不应串进新会话
-        if (useConversationStore.getState().currentId === convId) {
+        const s = useConversationStore.getState()
+        if (s.currentId === convId && s.fetchSeq === seq) {
           append({ role: 'error', text: `网络错误：${e}` })
         }
       } finally {
@@ -133,6 +137,7 @@ function handleBlock(
   block: string,
   tags: { key: string; label: string }[],
   convId: number | null,
+  seq: number,
   onFinal: (p: string) => void,
   setStage: (s: ChatStage | null) => void,
   onConversationId?: (conversationId: number | undefined) => void,
@@ -150,14 +155,19 @@ function handleBlock(
   } catch {
     return
   }
+  // 守卫：流式期间用户切换会话（currentId 变化或 selectConversation 重拉使 fetchSeq 递增）
+  // 会覆盖 store.messages，此时 append 会把结果串进错误会话
+  // （后端已持久化到发起会话，切回时由 selectConversation 重拉自愈）
+  const guarded = () => {
+    const s = useConversationStore.getState()
+    return s.currentId === convId && s.fetchSeq === seq
+  }
   if (event === 'stage') {
     setStage(payload.stage === 'parsing' || payload.stage === 'drafting' ? payload.stage : null)
   } else if (event === 'final') {
     const prompt = payload.prompt
     if (typeof prompt === 'string') {
-      // 守卫：流式期间用户切换会话会覆盖 store.messages，此时 append 会把结果串进错误会话
-      // （后端已持久化到发起会话，切回时由 selectConversation 重拉自愈）
-      if (useConversationStore.getState().currentId === convId) {
+      if (guarded()) {
         append({ role: 'assistant', text: prompt, tags })
       }
       onFinal(prompt)
@@ -171,7 +181,7 @@ function handleBlock(
       onConversationId?.(payload.conversation_id)
     }
   } else if (event === 'error') {
-    if (useConversationStore.getState().currentId === convId) {
+    if (guarded()) {
       append({ role: 'error', text: `生成失败：${payload.message ?? '未知错误'}` })
     }
   }

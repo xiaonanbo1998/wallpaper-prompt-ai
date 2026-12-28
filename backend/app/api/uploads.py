@@ -47,18 +47,18 @@ async def upload_image(file: UploadFile = File(...), purpose: str = Form("analyz
         raise HTTPException(422, "图片无法解析") from None
 
     try:
-        if purpose == "analyze":
-            from app.llm.registry import NoSuitableModel, get_llm, pick_vision_model
-            try:
-                llm = get_llm(pick_vision_model())
-                result = analyze_image(out_path, llm)
-                analysis = result.model_dump()
-            except NoSuitableModel as e:
-                raise HTTPException(503, f"图片分析不可用：{e}") from None
-            except Exception as e:  # noqa: BLE001 分析失败不应导致上传失败，但需提示
-                raise HTTPException(503, f"图片分析不可用：{e}") from None
-        else:
-            analysis = None
+        # spec：basis 也做视觉分析（返回 description 供参数参考），仅不下发 suggested_config
+        from app.llm.registry import NoSuitableModel, get_llm, pick_vision_model
+        try:
+            llm = get_llm(pick_vision_model())
+            result = analyze_image(out_path, llm)
+            analysis = result.model_dump()
+            if purpose != "analyze":
+                analysis.pop("suggested_config", None)
+        except NoSuitableModel as e:
+            raise HTTPException(503, f"图片分析不可用：{e}") from None
+        except Exception as e:  # noqa: BLE001 分析失败不应导致上传失败，但需提示
+            raise HTTPException(503, f"图片分析不可用：{e}") from None
 
         return {"image_id": image_id, "url": f"/api/uploads/{image_id}", "analysis": analysis}
     finally:

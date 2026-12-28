@@ -185,11 +185,23 @@ def test_chat_forwards_image_description(tmp_path, monkeypatch):
 
 def test_build_history_window():
     from app.api.chat import build_history_window
-    msgs = [{"role": r, "text": f"t{i}"} for i, r in enumerate(["user", "assistant"] * 6)]
+
+    # 12 轮问答（24 条消息）：只保留最近 10 轮
+    # 倒数第 11 个 user 是 t2（偶数位），从其后切片 → 带入其 assistant 回复 t3，共 21 条
+    msgs = [{"role": r, "text": f"t{i}"} for i, r in enumerate(["user", "assistant"] * 12)]
     window = build_history_window(msgs, max_turns=10)
-    assert len(window) == 10
-    assert window[-1]["text"] == "t11"  # 保留最近的
-    assert window[0]["text"] == "t2"    # 切掉最旧的
+    assert len(window) == 21
+    assert window[0] == {"role": "assistant", "text": "t3"}
+    assert [m for m in window if m["role"] == "user"] == msgs[4:23:2]  # 恰好 10 个 user 提问
+    assert window[-1]["text"] == "t23"  # 保留最近的
+
+    # 不足 10 轮（3 轮 6 条消息）：全量返回
+    few = [{"role": r, "text": f"t{i}"} for i, r in enumerate(["user", "assistant"] * 3)]
+    assert build_history_window(few, max_turns=10) == few
+
+    # max_turns<=0：返回空
+    assert build_history_window(few, max_turns=0) == []
+    assert build_history_window(few, max_turns=-1) == []
 
 
 def test_chat_persists_conversation(monkeypatch, tmp_path):

@@ -1,4 +1,5 @@
 import json
+import logging
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
@@ -59,8 +60,14 @@ def _resolve_preset(name: str | None) -> dict | None:
 
 
 def build_history_window(messages: list[dict], max_turns: int = 10) -> list[dict]:
-    """取最近 max_turns 条（旧→新）。"""
-    return messages[-max_turns:]
+    """取最近 max_turns 轮（一轮 = 一次 user 提问 + 其后 assistant 回复，旧→新）。
+    找到倒数第 max_turns+1 个 user 消息，从其后切片；不足 max_turns 轮全量返回；
+    max_turns<=0 返回空。"""
+    if max_turns <= 0:
+        return []
+    user_idxs = [i for i, m in enumerate(messages) if m.get("role") == "user"]
+    start = user_idxs[-(max_turns + 1)] + 1 if len(user_idxs) > max_turns else 0
+    return messages[start:]
 
 
 def _normalize_purposes(purposes: list[str], n_images: int) -> list[str]:
@@ -76,7 +83,6 @@ def _persist_turn(session, conv_id: int | None, user_text: str,
                   assistant_text: str) -> int | None:
     """一轮生成成功后落库：无会话则建（title=用户文本截断20字），写两轮消息并 touch。
     失败只 warn 不抛——SSE final 已发出，持久化失败不应影响前端展示。"""
-    import logging
     try:
         repo = SqliteConversationRepo(session)
         if conv_id is None or repo.get(conv_id) is None:  # 不存在按新会话处理
@@ -97,54 +103,62 @@ def _persist_turn(session, conv_id: int | None, user_text: str,
 
 @router.post("/chat")
 async def chat(req: ChatRequest, session: Session = Depends(get_session)):
-    async def stream():
+    async def _stream_inner():
+        llm_name = req.llm_name or pick_model(
+            needs_vision=False, preferred=TARGET_DEFAULTS.get(req.target_model))
+        info = MODEL_REGISTRY[llm_name]
+        if not model_available(info):
+            # 缺 key（无论显式指定还是自动选型）：立刻给出明确错误
+            raise RuntimeError(f"模型 {llm_name} 缺少 API key，请点击右上角 ⚙ 设置配置")
+        llm = get_llm(llm_name)
+        history: list[dict] = []
+        if req.conversation_id:
+            conv_repo = SqliteConversationRepo(session)
+            history = build_history_window([
+                {"role": m.role, "text": m.text}
+                for m in conv_repo.list_messages(req.conversation_id)])
+        yield _sse("stage", {"stage": "parsing"})
+        graph = build_graph(llm=llm)
+        state = {
+            "image_config": req.image_config.model_dump(),
+            "preset_config": _resolve_preset(req.preset_name),
+            "dialogue": req.dialogue,
+            "image_description": req.image_description,
+            "target_model": req.target_model.value,
+            "llm_name": llm_name,
+            "scene": "", "prompt": "", "issues": [],
+            "history": history,
+            "refined": False,
+        }
+        yield _sse("stage", {"stage": "drafting"})
+        result = await graph.ainvoke(state)
+        saved_id = _persist_turn(session, req.conversation_id, req.dialogue,
+                                 image_ids=req.image_ids,
+                                 purposes=_normalize_purposes(req.image_purposes,
+                                                              len(req.image_ids)),
+                                 assistant_text=result.get("prompt", ""))
+        yield _sse("final", {
+            "prompt": result.get("prompt", ""),
+            "image_config": result.get("image_config"),
+            "llm_used": llm_name,
+            "issues": result.get("issues", []),
+            "conversation_id": saved_id,
+        })
         try:
-            llm_name = req.llm_name or pick_model(
-                needs_vision=False, preferred=TARGET_DEFAULTS.get(req.target_model))
-            info = MODEL_REGISTRY[llm_name]
-            if not model_available(info):
-                # 缺 key（无论显式指定还是自动选型）：立刻给出明确错误
-                raise RuntimeError(f"模型 {llm_name} 缺少 API key，请点击右上角 ⚙ 设置配置")
-            llm = get_llm(llm_name)
-            history: list[dict] = []
-            if req.conversation_id:
-                conv_repo = SqliteConversationRepo(session)
-                history = build_history_window([
-                    {"role": m.role, "text": m.text}
-                    for m in conv_repo.list_messages(req.conversation_id)])
-            yield _sse("stage", {"stage": "parsing"})
-            graph = build_graph(llm=llm)
-            state = {
-                "image_config": req.image_config.model_dump(),
-                "preset_config": _resolve_preset(req.preset_name),
-                "dialogue": req.dialogue,
-                "image_description": req.image_description,
-                "target_model": req.target_model.value,
-                "llm_name": llm_name,
-                "scene": "", "prompt": "", "issues": [],
-                "history": history,
-                "refined": False,
-            }
-            yield _sse("stage", {"stage": "drafting"})
-            result = await graph.ainvoke(state)
-            saved_id = _persist_turn(session, req.conversation_id, req.dialogue,
-                                     image_ids=req.image_ids,
-                                     purposes=_normalize_purposes(req.image_purposes,
-                                                                  len(req.image_ids)),
-                                     assistant_text=result.get("prompt", ""))
-            yield _sse("final", {
-                "prompt": result.get("prompt", ""),
-                "image_config": result.get("image_config"),
-                "llm_used": llm_name,
-                "issues": result.get("issues", []),
-                "conversation_id": saved_id,
-            })
+            # final 已发出：历史记录落库失败只 warn，不影响已交付的响应
             SqliteHistoryRepo(session).add(HistoryRecord(
                 prompt=result.get("prompt", ""),
                 image_config_json=req.image_config.model_dump_json(),
                 target_model=req.target_model.value,
                 llm_used=llm_name,
             ))
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).warning("历史记录持久化失败", exc_info=True)
+
+    async def stream():
+        try:
+            async for chunk in _stream_inner():
+                yield chunk
         except Exception as e:  # noqa: BLE001 统一错误事件协议
             yield _sse("error", {"code": "llm_error", "message": str(e), "retryable": True})
 

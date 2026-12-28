@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlmodel import Session
 
 from app.storage.db import get_session
-from app.storage.models import ConversationRecord, MessageRecord
+from app.storage.models import ConversationRecord, MessageRecord, utcnow
 from app.storage.sqlite import SqliteConversationRepo
 
 router = APIRouter(prefix="/api")
@@ -66,6 +66,7 @@ def patch_conversation(conv_id: int, body: ConversationPatch,
         conv.title = body.title
     if body.pinned is not None:
         conv.pinned = body.pinned
+    conv.updated_at = utcnow()
     return _conv_dto(repo.save(conv))
 
 
