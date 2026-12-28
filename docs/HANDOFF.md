@@ -1,48 +1,49 @@
 # 项目进度交接文档（供后续智能体参考）
 
-更新时间：2026-12-27
-仓库：https://github.com/xiaonanbo1998/wallpaper-prompt-ai.git（本地 main = origin/main = 815bd36，工作树干净）
+更新时间：2026-12-28（已同步远端 17 个提交后的最新状态）
+仓库：https://github.com/xiaonanbo1998/wallpaper-prompt-ai.git（本地 main = origin/main，工作树干净）
+> 历史背景：本仓库由多个智能体接力开发。2026-12-27 完成 v1 + LLM 界面配置（见 git log 中 815bd36 之前）；2026-12-28 另一智能体叠加了多轮会话、图片用途切换、火山引擎接入与 UI 重做（bda6eed..ac64b29）。
 
 ## 1. 项目是什么
 
-**壁纸提示词智能体**：本地运行的图片提示词生成工具。用户通过「表单参数面板 + 预设模板 + 对话」三种方式设置图片参数（画幅/分辨率/风格/色调/质感），智能体产出适配目标生图模型的提示词；支持上传参考照片做 AI 分析（风格推断 + 参数建议确认回填）。**只生成提示词，不调生图 API**。
+**壁纸提示词智能体**：本地运行的图片提示词生成工具。用户通过「表单参数面板 + 预设模板 + 多轮对话」设置图片参数（画幅/分辨率/风格/色调/质感），智能体产出适配目标生图模型的提示词；支持上传参考照片做 AI 分析（风格推断 + 参数建议确认回填），图片可标注用途（analyze=提取参数 / basis=作为生成依据）。**只生成提示词，不调生图 API**。
 
-- 设计 spec：`docs/superpowers/specs/2026-12-27-wallpaper-prompt-agent-design.md`
-- 前端配置功能 spec：`docs/superpowers/specs/2026-12-27-llm-key-config-design.md`
-- 实施计划（含完整任务记录）：`docs/superpowers/plans/` 下两个文件
-- 执行账本（每任务审查结论 + 遗留 Minor 清单）：`.superpowers/sdd/progress.md`（git 忽略）
+- 设计 spec：`docs/superpowers/specs/`（v1 + llm-key-config 两份；多轮会话的 spec/plan 也在 plans 里）
+- 本文档上一版快照见 git history（6fe292d）
 
 ## 2. 技术栈与架构
 
 | 层 | 技术 |
 |---|---|
-| 后端 | Python 3.11+ / FastAPI / uvicorn / LangGraph / langchain-core / SQLModel / Pillow，包管理用 **uv** |
-| 前端 | React 18 + TypeScript + Vite 5 + **Ant Design 5** + Zustand 5 + Tailwind 3（preflight 已禁用） |
-| 存储 | SQLite（`data/app.db`）+ secrets.json（`data/secrets.json`，API key，UI 管理，优先于环境变量） |
+| 后端 | Python 3.11+ / FastAPI / uvicorn / LangGraph / langchain-core / SQLModel / Pillow / python-dotenv，包管理用 **uv** |
+| 前端 | React 18 + TypeScript + Vite 5 + Ant Design 5 + Zustand + Tailwind 3（preflight 禁用），UI 按 taste-skill 设计系统重做（三栏布局） |
+| 存储 | SQLite（`data/app.db`）：templates/history/conversations/messages 四类表 + `data/secrets.json`（API key，优先于环境变量） |
 
-**后端关键模块**（`backend/app/`）：
+### 后端关键模块（`backend/app/`）
 
-- `schemas/image_config.py` — `ImageConfig`（aspect_ratio/resolution/style/color_tone/texture/extra；**"" 表示未设置**，用于对话源占位）、`TargetModel`（gpt/kling/jimeng）
-- `graph/` — LangGraph 工作流：`parse_config`（三来源合并，优先级 **对话 > 表单 > 预设**，`merge.py` 用 model_copy 防改写）→ `draft`（一次 LLM 调用内含自检）→ `critique`（只查场景为空；可选参数缺失不算缺陷，归前端）→ `refine`（`refined` 门控，只修一轮）
-- `formatters/` — 纯函数，同一 ImageConfig 输出三种风格：GPT 系自然语言长段落 / 可灵、即梦结构化短语
-- `llm/registry.py` — 模型注册表（vision 能力标记，含图自动路由）；`build_chat_model(provider, key, name)` 显式 key 工厂；`get_llm` 经 `secrets.get_key` 取 key
-- `services/secrets.py` — secrets.json 读写（原子写），读取优先级 **secrets.json > os.environ**（`.env` 经 config.py 的 load_dotenv 注入进程环境）
-- `services/image_analysis.py` / `cleanup.py` — 上传即视觉分析；uploads 清理 = 7 天 TTL + 3GB 上限最旧优先（上传后在 finally 检查）
-- `storage/` — `interfaces.py` 定义 `TemplateRepo/HistoryRepo` Protocol（**二期 MCP 的扩展点**，SQLite 只是实现之一）
-- `api/` — chat（SSE：stage=parsing|drafting → final → error，无 done 事件；错误统一 `{code:"llm_error",message,retryable}`）、library（presets/templates/history）、uploads、models、settings（keys 管理 + 保存时真实验证）
+- `schemas/image_config.py` — `ImageConfig`（**"" 表示未设置**，用于对话源占位）、`TargetModel`（gpt/kling/jimeng）
+- `graph/` — LangGraph 工作流：`parse_config`（三来源合并，优先级 **对话 > 表单 > 预设**）→ `draft` → `critique`（只查场景为空）→ `refine`（`refined` 门控只修一轮）
+- `formatters/` — 纯函数，同一 ImageConfig → GPT 系自然语言 / 可灵、即梦结构化短语
+- `llm/registry.py` — 模型注册表（vision 标记，含图自动路由）。provider 共 5 个：openai / deepseek / dashscope / **ark（火山方舟，豆包 doubao-seed 系列，ARK_API_KEY）** / **ark_coding（火山 Coding Plan，Anthropic 兼容端点，ARK_CODING_API_KEY，可用 ark-code-latest / kimi-k3.1-pro 等）**。`build_chat_model(provider, key, name)` 显式 key 工厂
+- `services/secrets.py` — secrets.json 读写（原子写、损坏重建+warn），优先级 **secrets.json > os.environ**（`.env` 经 config.py load_dotenv 注入）
+- `services/image_analysis.py` / `cleanup.py` — 上传即视觉分析（后端统一 analyze）；uploads 清理 = 7 天 TTL + 3GB 上限最旧优先（finally 检查）
+- `storage/` — `interfaces.py` 定义 Protocol：`TemplateRepo` / `HistoryRepo` / **`ConversationRepo`（list_all(query)/get/list_messages/save/add_message/delete/touch）**。SQLite 是唯一实现；**MCP 二期的扩展点**
+- `api/` 路由全景：
+  - `chat` — SSE：stage(parsing|drafting) → **delta（token 流式）** → final → error（`{code,message,retryable}`）；多轮：`build_history_window` 取最近 **10 轮**进入 LLM；图片 `image_purposes` 与图片一一对应（缺省补 analyze）
+  - `conversations` — 会话 CRUD（列表搜索/新建/详情/改名/置顶/删除，PATCH touch）
+  - `library`（presets/templates/history）、`uploads`、`models`、`settings`（keys 管理 + 保存时真实验证：max_tokens=1、10s 超时、通过才落盘）
 
-**前端关键模块**（`frontend/src/`）：
+### 前端关键模块（`frontend/src/`）
 
-- `stores/configStore.ts` — 表单参数 + targetModel/llmName + 共享 models 列表（refreshModels）
-- `components/` — ParamPanel（表单）、PresetCards（内置预设一键套用 + 用户模板 CRUD）、ChatPanel（SSE 流式 + 图片粘贴/拖拽/上传）、SuggestionCard（**参数建议默认全不勾选，用户确认才回填**）、HistoryList、ConfigModal（⚙ 入口 + 启动无可用 key 自动弹出；默认脱敏显示，👁 切换）
-- `hooks/useChatStream.ts` — fetch 流式 SSE 解析（CRLF 容错、残留块处理、同输入重试）
+- `stores/` — `configStore`（表单参数 + targetModel/llmName + 共享 models 列表）、**`conversationStore`（会话列表/当前会话/消息）**
+- `components/` — `ChatPanel`（会话消息渲染 + 图片用途 + 结果卡片）、`ConversationSidebar`（三栏布局左栏）、`PurposeTag`、`ResultCard`、`SuggestionCard`（**建议默认全不勾选，用户确认才回填**）、`ParamPanel`、`PresetCards`、`HistoryList`（在 PresetCards 逻辑内）、`ConfigModal`（⚙ 入口 + 启动无可用 key 自动弹出；脱敏默认，👁 切换）
+- `hooks/useChatStream.ts` — fetch 流式 SSE 解析（CRLF 容错、delta 渲染、双层容错、同输入重试、会话切换竞态守卫）
 
-## 3. 当前状态
+## 3. 当前状态（2026-12-28）
 
-- **v1 全部完成并合并**：16 任务 + 最终审查修复（含关键的「上传描述贯穿生成链路」修复）
-- **LLM 界面配置功能完成并合并**：4 任务 + 最终审查修复（.env 兼容、存量 key 可查看）
-- 后端测试 **58 passed**（`cd backend && uv run pytest tests/ -v`）；前端构建通过（`cd frontend && npm run build`）
+- 后端测试 **74 passed**（`cd backend && uv run pytest tests/ -v`）；前端构建通过（`cd frontend && npm run build`）
 - `start.bat` 一键启动（用 `.venv\Scripts\uvicorn.exe`，因为 **uv 不在本机 PATH**）
+- 远端由多个智能体接力推送；**接手前先 `git fetch && git log` 确认没有更新的提交**
 
 ## 4. 环境怪癖（本机 Windows，派子代理时必须写进上下文）
 
@@ -57,18 +58,15 @@
 - 密钥/数据不入库（.gitignore 已含 `.env`、`data/`）；推送前确认无敏感文件被跟踪
 - 已知坑：AntD 5 没有 `Select mode="combobox"`（用 AutoComplete）；Tailwind preflight 必须保持关闭
 
-## 6. 待办 / 二期方向（按用户已确认的优先级）
+## 6. 待办 / 二期方向
 
-1. **MCP 拓展**：用 fastmcp 包装 `storage/interfaces.py` 的三个 Repository（list_templates/save_template/search_history/get_preset），供任何 MCP 客户端加载模板与历史。后端其余代码零改动
-2. **对话历史进入 LLM**：当前是单轮（dialogue 字符串），spec 原始设想是多轮消息历史
-3. **发送时图片用途切换 UI**：spec 提到「分析风格提取参数 / 作为生成依据」两种意图，后端 purpose 字段已有，前端未做切换
-4. **config.yaml 默认参数接线**：一期明确未启用（example 文件留了占位注释）
+1. **MCP 拓展**：用 fastmcp 包装 `storage/interfaces.py` 的 Repository（含新的 ConversationRepo），供任何 MCP 客户端加载模板与历史。后端其余代码零改动
+2. **config.yaml 默认参数接线**：一期明确未启用（example 文件留了占位注释）
+3. 其余按用户需求新增
 
-## 7. 已接受的 Minor 遗留（完整清单见 .superpowers/sdd/progress.md，均不影响使用）
+## 7. 遗留 Minor
 
-后端：secrets 固定 tmp 名并发写竞态/无 fsync；`_read` 空串真值语义隐式；`build_chat_model` 未知 provider 落 dashscope 分支（路由已挡）；`VISION_SUFFIX` 死代码；测试 fixture 重复（可上移 conftest）；`on_event("startup")` 弃用 API；两个测试触碰真实 data/app.db；DELETE 环境变量来源的 key 时 UI 显示"已删除"但行立刻翻回已配置。
-前端：settings.ts 的 saveKey 用裸 fetch（未走 client.ts）；HistoryList 生成后不自动刷新；消息列表用 index key；非图片拖拽走浏览器默认行为；批量未处理的 promise rejection。
-另：spec 偏差——多轮对话与图片用途切换 UI 被裁剪（见第 6 节 2/3 条）。
+2026-12-27 快照的 Minor 清单在旧版 HANDOFF（git show 6fe292d:docs/HANDOFF.md）与 `.superpowers/sdd/progress.md`（本地未推送）。其中多项（多轮历史、图片用途 UI、SSE 容错、历史窗口切片、会话切换竞态）已被 2026-12-28 的远端开发解决；剩余小项以最新代码为准自行甄别，均不阻塞。
 
 ## 8. 验证命令
 
@@ -79,6 +77,6 @@ cd backend && C:/Users/Hank/AppData/Roaming/Python/Python313/Scripts/uv.exe run 
 cd frontend && npm run build
 # 启动（后端 :8000 / 前端 :5173）
 ./start.bat
-# 端到端冒烟（需配置 key）
+# 端到端冒烟
 curl http://localhost:8000/health
 ```
