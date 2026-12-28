@@ -1,6 +1,5 @@
-import { useEffect } from 'react'
-import { AutoComplete, Card, Col, Form, Input, Row, Select } from 'antd'
-import { useConfigStore, type ModelInfoDTO } from '../stores/configStore'
+import { AutoComplete, Col, Form, Input, Row, Select } from 'antd'
+import { useConfigStore } from '../stores/configStore'
 
 const RATIOS = ['16:9', '9:16', '1:1', '4:3', '21:9']
 const RESOLUTIONS = ['1080p', '2K', '4K']
@@ -8,60 +7,12 @@ const STYLES = ['写实摄影', '赛博朋克', '吉卜力', '极简', '油画',
 const TONES = ['冷色', '暖色', '黑白', '高饱和', '低饱和', '霓虹']
 const TEXTURES = ['写实', '油画', '水彩', '3D渲染', '胶片颗粒', '磨砂']
 
-const TARGET_MODELS = [
-  { value: 'gpt', label: 'GPT系' },
-  { value: 'kling', label: '可灵' },
-  { value: 'jimeng', label: '即梦' },
-] as const
-
-function LLMSelect() {
-  const llmName = useConfigStore((s) => s.llmName)
-  const setLLMName = useConfigStore((s) => s.setLLMName)
-  const models: ModelInfoDTO[] = useConfigStore((s) => s.models)
-  const refreshModels = useConfigStore((s) => s.refreshModels)
-
-  useEffect(() => {
-    refreshModels()
-  }, [refreshModels])
-
-  return (
-    <Select
-      value={llmName || undefined}
-      onChange={(v) => setLLMName(v)}
-      placeholder="选择 LLM"
-      style={{ width: '100%' }}
-      options={models.map((m) => ({
-        value: m.name,
-        label: `${m.name} (${m.available ? '可用' : '缺 key'})`,
-        disabled: !m.available,
-      }))}
-    />
-  )
-}
-
 export default function ParamPanel() {
-  const targetModel = useConfigStore((s) => s.targetModel)
-  const setTargetModel = useConfigStore((s) => s.setTargetModel)
   const { config, setField } = useConfigStore()
   return (
-    <Card title="图片参数" style={{ width: 380 }}>
+    <div style={{ padding: '14px 16px', borderBottom: '1px solid #d9dcdb' }}>
+      <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 10 }}>图片参数</div>
       <Form layout="vertical" size="small">
-        <Row gutter={8}>
-          <Col span={12}>
-            <Form.Item label="目标模型">
-              <Select
-                value={targetModel}
-                onChange={(v) => setTargetModel(v)}
-                options={TARGET_MODELS.map((o) => ({ ...o }))}
-              />
-            </Form.Item>
-          </Col>
-          <Col span={12}>
-            <Form.Item label="LLM">
-              <LLMSelect />
-            </Form.Item>
-          </Col>
-        </Row>
         <Row gutter={8}>
           <Col span={12}>
             <Form.Item label="画幅比例">
@@ -93,6 +44,6 @@ export default function ParamPanel() {
             onChange={(e) => setField('extra', e.target.value)} />
         </Form.Item>
       </Form>
-    </Card>
+    </div>
   )
 }

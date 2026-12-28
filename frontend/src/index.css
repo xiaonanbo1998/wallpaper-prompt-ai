@@ -144,3 +144,72 @@ body {
   border-top: 1px solid #d9dcdb;
   background: #fff;
 }
+
+/* ---- 预设模板 chip ---- */
+.preset-chip {
+  position: relative;
+  padding: 7px 11px;
+  border: 1px solid #d9dcdb;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+  transition: all 0.12s;
+}
+.preset-chip:hover {
+  border-color: #04535e;
+  background: #e2ecec;
+}
+.preset-chip.mine {
+  border-style: dashed;
+}
+.chip-del {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #2b3a3c;
+  color: #fff;
+  font-size: 9px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.preset-chip:hover .chip-del {
+  display: flex;
+}
+
+/* ---- 生成历史列表 ---- */
+.history-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.history-item:hover {
+  background: #fafafa;
+}
+.history-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+}
+.history-del {
+  font-size: 11px;
+  line-height: 1;
+  color: #4c4c4c;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s, color 0.12s;
+}
+.history-item:hover .history-del {
+  opacity: 1;
+}
+.history-del:hover {
+  color: #b03030;
+}
