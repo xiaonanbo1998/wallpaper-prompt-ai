@@ -47,34 +47,16 @@ body {
   font-size: 12px;
 }
 
-/* ---- 三栏布局 ---- */
+/* ---- 两栏布局 ---- */
 .app-layout {
   display: grid;
-  grid-template-columns: 240px 1fr 320px;
+  grid-template-columns: 240px 1fr;
   height: calc(100vh - var(--header-h));
 }
 .conv-sidebar {
   background: var(--surface);
   border-right: 1px solid var(--line);
   overflow: hidden;
-}
-.param-sidebar {
-  background: var(--surface);
-  border-left: 1px solid var(--line);
-  overflow-y: auto;
-}
-.param-section {
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--line);
-}
-.param-section:last-child {
-  border-bottom: none;
-}
-.section-title {
-  font-size: 12px;
-  font-weight: 600;
-  margin-bottom: 10px;
-  color: var(--ink);
 }
 
 /* ---- 会话侧栏 ---- */
@@ -91,31 +73,6 @@ body {
   color: var(--muted);
   padding: 10px 6px 4px;
   letter-spacing: 0.04em;
-}
-
-/* ---- 图片用途标签 ---- */
-.purpose-tag {
-  padding: 1px 7px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  font-size: 10px;
-  color: var(--muted);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: border-color 0.12s;
-}
-.purpose-tag:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.purpose-tag.basis {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.purpose-tag.readonly {
-  cursor: default;
-  opacity: 0.75;
 }
 
 /* ---- 聊天区 ---- */
@@ -256,74 +213,6 @@ body {
   border-top: 1px solid var(--line);
   background: var(--surface);
 }
-.pending-thumbs {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-.pending-thumb {
-  position: relative;
-  width: 92px;
-  height: 62px;
-  border-radius: 8px;
-}
-.pending-thumb .remove {
-  position: absolute;
-  top: -7px;
-  right: -7px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--ink);
-  color: #fff;
-  font-size: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-.input-row {
-  display: flex;
-  gap: 10px;
-  align-items: flex-end;
-}
-.attach-btn {
-  width: 38px;
-  height: 38px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  font-size: 15px;
-  cursor: pointer;
-  color: var(--muted);
-  transition: all 0.15s;
-  flex-shrink: 0;
-  padding: 0;
-}
-.attach-btn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.input-wrap {
-  flex: 1;
-}
-.input-wrap textarea {
-  width: 100%;
-  padding: 9px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg);
-  font-size: 13.5px;
-  font-family: inherit;
-  resize: none;
-  outline: none;
-  line-height: 1.5;
-  transition: border-color 0.15s;
-  box-sizing: border-box;
-}
-.input-wrap textarea:focus {
-  border-color: var(--accent);
-}
 .input-hint {
   font-size: 11px;
   color: var(--muted);
@@ -350,40 +239,4 @@ body {
 .btn-send:disabled {
   opacity: 0.6;
   cursor: default;
-}
-
-/* ---- 预设模板 chip ---- */
-.preset-chip {
-  position: relative;
-  padding: 7px 11px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  cursor: pointer;
-  transition: all 0.12s;
-}
-.preset-chip:hover {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.preset-chip.mine {
-  border-style: dashed;
-}
-.chip-del {
-  position: absolute;
-  top: -7px;
-  right: -7px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--ink);
-  color: #fff;
-  font-size: 9px;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-.preset-chip:hover .chip-del {
-  display: flex;
 }

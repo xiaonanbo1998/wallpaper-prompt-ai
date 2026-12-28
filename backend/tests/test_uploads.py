@@ -43,6 +43,29 @@ def test_upload_ok(tmp_path, monkeypatch):
     assert (tmp_path / f"{body['image_id']}.webp").exists()
 
 
+def test_upload_reference_skips_analysis(tmp_path, monkeypatch):
+    """purpose=reference 跳过分析：无 vision key 也能降级重传成功。"""
+    monkeypatch.setenv("UPLOADS_DIR", str(tmp_path))
+    monkeypatch.setattr("app.api.uploads._settings", None)
+    called = {"n": 0}
+
+    def boom(path, llm):
+        called["n"] += 1
+        raise RuntimeError("should not be called")
+
+    monkeypatch.setattr("app.api.uploads.analyze_image", boom)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    client = TestClient(app)
+    resp = client.post("/api/uploads",
+                       files={"file": ("x.png", make_png(), "image/png")},
+                       data={"purpose": "reference"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["analysis"] is None
+    assert called["n"] == 0
+    assert (tmp_path / f"{body['image_id']}.webp").exists()
+
+
 def test_upload_basis_also_analyzed(tmp_path, monkeypatch):
     """spec：basis 也跑视觉分析，返回 description 但不下发 suggested_config。"""
     monkeypatch.setenv("UPLOADS_DIR", str(tmp_path))

@@ -23,6 +23,8 @@ export default function ChatPanel() {
   )
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const uploadingRef = useRef(false)
+  // 上传期间被用户删除的图的 objectUrl：这些图不再参与本次发送
+  const removedUrlsRef = useRef<Set<string>>(new Set())
 
   // 模板/预设套用后，配置摘要填入输入框（保留现有行为）
   useEffect(() => {
@@ -32,7 +34,6 @@ export default function ChatPanel() {
       const stripped = cur.replace(/^按以下配置生成：.*?(?=（|$)/s, '').trimStart()
       return stripped ? `${prefix}\n${stripped}` : prefix
     })
-    inputRef.current?.focus()
   }, [pendingDraftText, takeDraftText])
 
   const addFiles = (files: File[]) => {
@@ -59,7 +60,9 @@ export default function ChatPanel() {
 
   const removeStaged = (index: number) => {
     setStaged((cur) => {
-      URL.revokeObjectURL(cur[index].objectUrl)
+      const url = cur[index]?.objectUrl
+      if (url) removedUrlsRef.current.add(url)
+      URL.revokeObjectURL(url)
       return cur.filter((_, i) => i !== index)
     })
   }
@@ -74,6 +77,8 @@ export default function ChatPanel() {
     const uploaded: UploadedImage[] = []
     const failedUrls = new Set<string>()
     for (const s of usable) {
+      // 上传等待期间被用户删除的图：跳过，不上传不计数
+      if (removedUrlsRef.current.has(s.objectUrl)) continue
       try {
         uploaded.push(await uploadImage(s.file, 'analyze'))
       } catch (e) {
@@ -89,7 +94,12 @@ export default function ChatPanel() {
       }
     }
     uploadingRef.current = false
-    const uploadedUrls = new Set(usable.filter((s) => !failedUrls.has(s.objectUrl)).map((s) => s.objectUrl))
+    // 排除已移除（URL 已在 removeStaged 回收，不参与过滤/回收/计数）
+    const removedUrls = removedUrlsRef.current
+    removedUrlsRef.current = new Set()
+    const uploadedUrls = new Set(
+      usable.filter((s) => !failedUrls.has(s.objectUrl) && !removedUrls.has(s.objectUrl)).map((s) => s.objectUrl),
+    )
     // 已上传的从暂存区移除（回收 URL），仅失败张保留并标红
     setStaged((cur) =>
       cur

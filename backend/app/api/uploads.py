@@ -46,6 +46,13 @@ async def upload_image(file: UploadFile = File(...), purpose: str = Form("analyz
     except Exception:  # noqa: BLE001 PIL 对损坏图片抛 UnidentifiedImageError/OSError
         raise HTTPException(422, "图片无法解析") from None
 
+    if purpose == "reference":
+        # 降级链用途：跳过分析直接返回 id，无 vision key 也可用
+        try:
+            return {"image_id": image_id, "url": f"/api/uploads/{image_id}", "analysis": None}
+        finally:
+            cleanup_uploads(cfg.uploads_dir, cfg.uploads_ttl_days, cfg.uploads_max_bytes)
+
     try:
         # spec：basis 也做视觉分析（返回 description 供参数参考），仅不下发 suggested_config
         from app.llm.registry import NoSuitableModel, get_llm, pick_vision_model
