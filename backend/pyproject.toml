@@ -15,6 +15,7 @@ dependencies = [
     "pyyaml>=6.0",
     "python-multipart>=0.0.9",
     "pydantic-settings>=2.0",
+    "langchain-anthropic>=1.9.3",
 ]
 
 [dependency-groups]

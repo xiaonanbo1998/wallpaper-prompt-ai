@@ -9,7 +9,8 @@ from app.services.secrets import KNOWN_PROVIDERS, all_keys, delete_key, set_key
 router = APIRouter(prefix="/api/settings")
 
 VERIFY_MODEL = {"openai": "gpt-4o-mini", "deepseek": "deepseek-chat",
-                "dashscope": "qwen-plus", "ark": "doubao-seed-2-1-turbo-260628"}
+                "dashscope": "qwen-plus", "ark": "doubao-seed-2-1-turbo-260628",
+                "ark_coding": "ark-code-latest"}
 VERIFY_TIMEOUT = 10  # 秒，测试可覆盖
 
 
@@ -25,6 +26,9 @@ def _friendly_error(e: Exception) -> str:
         return "key 无效，请检查后重试"
     if "ModelNotOpen" in text or "not activated the model" in text:
         return "key 有效，但该模型未在火山方舟控制台开通，请开通后重试"
+    if "UnsupportedModel" in text:
+        return ("key 有效，但该模型不支持 Coding Plan，"
+                "请在方舟控制台切换支持的模型或改用模型 ID")
     if isinstance(e, asyncio.TimeoutError):
         return "网络超时，请检查网络后重试"
     return f"验证失败：{text[:200]}"
