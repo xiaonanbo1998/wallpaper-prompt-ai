@@ -181,3 +181,112 @@ def test_chat_forwards_image_description(tmp_path, monkeypatch):
     events = parse_sse(resp.text)
     assert any(k == "final" for k, _ in events)
     assert recorded["image_description"] == "测试画面描述"
+
+
+def test_build_history_window():
+    from app.api.chat import build_history_window
+    msgs = [{"role": r, "text": f"t{i}"} for i, r in enumerate(["user", "assistant"] * 6)]
+    window = build_history_window(msgs, max_turns=10)
+    assert len(window) == 10
+    assert window[-1]["text"] == "t11"  # 保留最近的
+    assert window[0]["text"] == "t2"    # 切掉最旧的
+
+
+def test_chat_persists_conversation(monkeypatch, tmp_path):
+    from sqlmodel import Session, SQLModel, create_engine, select
+    from sqlalchemy.pool import StaticPool
+
+    from app.api import chat as chat_mod
+    from app.graph.state import ChatState  # noqa: F401 确认 history 字段已定义
+    from app.storage import db as db_mod
+
+    monkeypatch.setattr(db_mod, "_engine", None)
+
+    # 请求与断言块共用同一个内存库：get_engine 可能被多次调用，必须复用同一 engine
+    box = []
+
+    def pooled_engine():
+        if not box:
+            engine = create_engine("sqlite://", connect_args={"check_same_thread": False},
+                                   poolclass=StaticPool)
+            SQLModel.metadata.create_all(engine)
+            box.append(engine)
+        return box[0]
+
+    monkeypatch.setattr(db_mod, "get_engine", pooled_engine)
+
+    def fake_build(llm=None):
+        from langgraph.graph import END, StateGraph
+        from app.graph.state import ChatState
+
+        g = StateGraph(ChatState)
+        g.add_node("parse_config", lambda s: {"prompt": "第二轮提示词", "issues": [],
+                                              "image_config": s["image_config"]})
+        g.set_entry_point("parse_config")
+        g.add_edge("parse_config", END)
+        return g.compile()
+
+    monkeypatch.setattr(chat_mod, "build_graph", fake_build)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setattr(chat_mod, "get_llm", lambda name: None)
+
+    # 第一轮：无 conversation_id → 自动建会话（title=对话文本截断）
+    client = TestClient(app)
+    resp1 = client.post("/api/chat", json={
+        "image_config": {"aspect_ratio": "16:9", "resolution": "4K"},
+        "dialogue": "画一个雨夜的赛博朋克城市壁纸，霓虹感强一点",
+        "target_model": "gpt",
+        "image_purposes": ["analyze"]})
+    events1 = parse_sse(resp1.text)
+    final1 = next(d for k, d in events1 if k == "final")
+    cid = final1["conversation_id"]
+    assert isinstance(cid, int)
+
+    # 第二轮：带 conversation_id → 同会话追加，history 传入图
+    seen_states = []
+
+    def fake_build2(llm=None):
+        from langgraph.graph import END, StateGraph
+        from app.graph.state import ChatState
+
+        g = StateGraph(ChatState)
+
+        def node(s):
+            seen_states.append(s)
+            return {"prompt": "ok", "issues": [], "image_config": s["image_config"]}
+        g.add_node("parse_config", node)
+        g.set_entry_point("parse_config")
+        g.add_edge("parse_config", END)
+        return g.compile()
+
+    monkeypatch.setattr(chat_mod, "build_graph", fake_build2)
+    resp2 = client.post("/api/chat", json={
+        "image_config": {"aspect_ratio": "16:9", "resolution": "4K"},
+        "dialogue": "换个暖色调",
+        "target_model": "gpt",
+        "conversation_id": cid})
+    events2 = parse_sse(resp2.text)
+    final2 = next(d for k, d in events2 if k == "final")
+    assert final2["conversation_id"] == cid
+    assert seen_states[0]["history"] == [
+        {"role": "user", "text": "画一个雨夜的赛博朋克城市壁纸，霓虹感强一点"},
+        {"role": "assistant", "text": "第二轮提示词"}]
+
+    # 落库断言：2 条 user + 2 条 assistant，会话 title 是首轮文本截断
+    from app.storage.db import get_engine
+    from app.storage.models import ConversationRecord, MessageRecord
+    with Session(get_engine()) as s:
+        conv = s.get(ConversationRecord, cid)
+        assert conv.title == "画一个雨夜的赛博朋克城市壁纸，霓虹感强一点"[:20]
+        msgs = list(s.exec(select(MessageRecord)
+                           .where(MessageRecord.conversation_id == cid)
+                           .order_by(MessageRecord.id)))
+        assert [m.role for m in msgs] == ["user", "assistant", "user", "assistant"]
+        assert msgs[0].image_purposes_json == '["analyze"]'
+
+
+def test_chat_purposes_padded(monkeypatch):
+    # purposes 少于图片数时按 analyze 补齐（purposes 与图片一一对应）
+    from app.api.chat import _normalize_purposes
+    assert _normalize_purposes(["basis"], 3) == ["basis", "analyze", "analyze"]
+    assert _normalize_purposes([], 2) == ["analyze", "analyze"]

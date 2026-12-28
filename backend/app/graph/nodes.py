@@ -37,7 +37,11 @@ def parse_config(state: ChatState) -> dict:
 
 def draft_node(state: ChatState, llm) -> dict:
     draft_chain = llm.with_structured_output(PromptDraft)
+    hist = state.get("history") or []
+    hist_lines = "\n".join(f"[{'用户' if h['role'] == 'user' else '助手'}] {h['text']}"
+                           for h in hist)
     user_content = (
+        f"近期对话（旧→新）：\n{hist_lines or '（无）'}\n"
         f"参数：{state['image_config']}\n"
         f"用户对话：{state.get('dialogue') or '（无）'}\n"
         f"参考图描述：{state.get('image_description') or '（无）'}"
