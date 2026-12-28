@@ -110,7 +110,10 @@ export function useChatStream(
           handleBlock(leftover, lastConfig.current, convId, onFinal, setStage, onConversationId)
         }
       } catch (e) {
-        append({ role: 'error', text: `网络错误：${e}` })
+        // 与 SSE error/final 事件同一守卫：流式期间切换会话后，网络错误不应串进新会话
+        if (useConversationStore.getState().currentId === convId) {
+          append({ role: 'error', text: `网络错误：${e}` })
+        }
       } finally {
         setStreaming(false)
         setStage(null)
