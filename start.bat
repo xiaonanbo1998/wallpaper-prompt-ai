@@ -1,22 +1,24 @@
 @echo off
-chcp 65001 >nul
+rem ASCII-only on purpose: UTF-8 Chinese text in .bat breaks cmd parsing on Windows 10.
+setlocal
 
 rem ---- backend ----
 cd /d "%~dp0backend"
 if not exist ".venv\Scripts\uvicorn.exe" (
-    echo [!] 后端未安装：请先执行 cd backend ^&^& uv sync
+    echo [ERROR] backend not installed. Run: cd backend ^&^& uv sync
     pause
     exit /b 1
 )
-start "backend" cmd /c ".venv\Scripts\uvicorn.exe app.main:app --port 8000"
+start "backend" cmd /c "(.venv\Scripts\uvicorn.exe app.main:app --port 8000) || (echo [ERROR] backend failed to start && pause)"
 
 rem ---- frontend ----
 cd /d "%~dp0frontend"
 if not exist "node_modules" (
-    echo [!] 前端未安装：请先执行 cd frontend ^&^& npm install
+    echo [ERROR] frontend not installed. Run: cd frontend ^&^& npm install
     pause
     exit /b 1
 )
-start "frontend" cmd /c "npm run dev"
+start "frontend" cmd /c "(npm run dev) || (echo [ERROR] frontend failed to start && pause)"
 
-echo 后端 http://localhost:8000  前端 http://localhost:5173
+echo backend  http://localhost:8000
+echo frontend http://localhost:5173
