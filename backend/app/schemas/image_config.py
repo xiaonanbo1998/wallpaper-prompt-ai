@@ -2,7 +2,7 @@ from enum import Enum
 
 from pydantic import BaseModel, field_validator
 
-ALLOWED_RATIOS = {"16:9", "9:16", "1:1", "4:3", "21:9"}
+ALLOWED_RATIOS = {"16:9", "9:16", "1:1", "4:3", "21:9", "3:4", "2:3", "3:2"}
 
 
 class ImageConfig(BaseModel):

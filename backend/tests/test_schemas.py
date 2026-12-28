@@ -25,3 +25,8 @@ def test_target_model_values():
     assert TargetModel("gpt") is TargetModel.GPT
     assert TargetModel.KLING.value == "kling"
     assert TargetModel.JIMENG.value == "jimeng"
+
+
+def test_new_ratios_accepted():
+    for r in ("3:4", "2:3", "3:2"):
+        assert ImageConfig(aspect_ratio=r).aspect_ratio == r
