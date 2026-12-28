@@ -6,7 +6,7 @@
 
 - **后端**：FastAPI（端口 8000），SSE 流式对话，SQLite 本地存储（Repository 接口独立于实现，为 MCP 扩展预留）
 - **前端**：React 18 + Vite + Ant Design 5（端口 5173）
-- **LLM**：可切换多模型（OpenAI / DeepSeek / DashScope），vision 模型自动路由
+- **LLM**：可切换多模型（OpenAI / DeepSeek / DashScope / 火山引擎方舟 / 火山引擎 Coding Plan），vision 模型自动路由
 
 详细设计文档见 [docs/superpowers/specs/2026-12-27-wallpaper-prompt-agent-design.md](docs/superpowers/specs/2026-12-27-wallpaper-prompt-agent-design.md)。
 
@@ -22,6 +22,8 @@
 OPENAI_API_KEY=sk-...      # OpenAI（GPT 系列，支持 vision）
 DEEPSEEK_API_KEY=sk-...    # DeepSeek（文本模型）
 DASHSCOPE_API_KEY=sk-...   # 阿里云百炼（通义千问系列）
+ARK_API_KEY=ark-...        # 火山引擎方舟（豆包系列，模型需在方舟控制台开通）
+ARK_CODING_API_KEY=ark-... # 火山引擎 Coding Plan 订阅 key（kimi/豆包等 coding 模型）
 ```
 
 两者同时存在时，界面保存的 key（data/secrets.json）优先。
@@ -59,7 +61,7 @@ cd frontend && npm run dev
 - **预设模板**：内置预设一键套用，用户模板可保存 / 管理（与内置预设分离）
 - **对话生成**：对话框流式生成提示词，目标模型三选一（可灵 / 即梦 / GPT 等）输出不同格式；优先级：对话 > 表单 > 预设
 - **图片参考分析**：上传照片（点击 / 粘贴 / 拖拽）→ AI 理解分析 → 参数建议卡，用户确认后回填
-- **多模型切换**：OpenAI / DeepSeek / DashScope 可切换；vision 请求自动路由到支持视觉的模型
+- **多模型切换**：OpenAI / DeepSeek / DashScope / 火山引擎（豆包）/ 火山引擎 Coding Plan 可切换；vision 请求自动路由到支持视觉的模型
 - **生成历史**：历史记录列表，支持删除
 - **图片临时存储**：uploads 7 天 TTL，磁盘总量 3GB 上限，超出时最旧优先清理
 

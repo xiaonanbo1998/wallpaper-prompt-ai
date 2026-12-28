@@ -8,8 +8,9 @@ from app.config import get_settings
 logger = logging.getLogger(__name__)
 
 PROVIDER_ENV = {"openai": "OPENAI_API_KEY", "deepseek": "DEEPSEEK_API_KEY",
-                "dashscope": "DASHSCOPE_API_KEY"}
-KNOWN_PROVIDERS = ("openai", "deepseek", "dashscope")
+                "dashscope": "DASHSCOPE_API_KEY", "ark": "ARK_API_KEY",
+                "ark_coding": "ARK_CODING_API_KEY"}
+KNOWN_PROVIDERS = ("openai", "deepseek", "dashscope", "ark", "ark_coding")
 
 
 def _secrets_path() -> Path:

@@ -19,3 +19,24 @@ export interface HistoryDTO {
   llm_used: string
   created_at: string
 }
+
+export interface ConversationDTO {
+  id: number
+  title: string
+  pinned: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface MessageDTO {
+  id: number
+  role: 'user' | 'assistant'
+  text: string
+  image_ids: string[]
+  purposes: string[]
+  created_at: string
+}
+
+export interface ConversationDetailDTO extends ConversationDTO {
+  messages: MessageDTO[]
+}

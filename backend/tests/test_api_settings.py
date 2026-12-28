@@ -29,11 +29,14 @@ def test_get_keys_empty(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     monkeypatch.delenv("DASHSCOPE_API_KEY", raising=False)
+    monkeypatch.delenv("ARK_API_KEY", raising=False)
+    monkeypatch.delenv("ARK_CODING_API_KEY", raising=False)
     client = TestClient(app)
     resp = client.get("/api/settings/keys")
     assert resp.status_code == 200
     rows = resp.json()
-    assert {r["provider"] for r in rows} == {"openai", "deepseek", "dashscope"}
+    assert {r["provider"] for r in rows} == {"openai", "deepseek", "dashscope", "ark",
+                                             "ark_coding"}
     assert all(r["configured"] is False and r["key"] is None for r in rows)
 
 
@@ -60,6 +63,33 @@ def test_post_key_invalid_401(tmp_path, monkeypatch):
     assert resp.status_code == 400
     assert "key 无效" in resp.json()["detail"]
     assert not (tmp_path / "secrets.json").exists()  # 不落盘
+
+
+def test_post_key_unsupported_model(tmp_path, monkeypatch):
+    from app.api import settings as settings_mod
+
+    monkeypatch.setattr(settings_mod, "build_chat_model",
+                        lambda p, k, n: FakeModel([Exception(
+                            "UnsupportedModel - The requested model does not support "
+                            "the coding plan feature")]))
+    client = TestClient(app)
+    resp = client.post("/api/settings/keys", json={"provider": "ark_coding", "key": "ark-x"})
+    assert resp.status_code == 400
+    assert "不支持 Coding Plan" in resp.json()["detail"]
+    assert not (tmp_path / "secrets.json").exists()
+
+
+def test_post_key_model_not_open(tmp_path, monkeypatch):
+    from app.api import settings as settings_mod
+
+    monkeypatch.setattr(settings_mod, "build_chat_model",
+                        lambda p, k, n: FakeModel([Exception(
+                            "Error code: 404 - Your account has not activated the model doubao-seed")]))
+    client = TestClient(app)
+    resp = client.post("/api/settings/keys", json={"provider": "ark", "key": "ark-x"})
+    assert resp.status_code == 400
+    assert "未在火山方舟控制台开通" in resp.json()["detail"]
+    assert not (tmp_path / "secrets.json").exists()
 
 
 def test_post_key_timeout(tmp_path, monkeypatch):

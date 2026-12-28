@@ -43,6 +43,24 @@ def test_upload_ok(tmp_path, monkeypatch):
     assert (tmp_path / f"{body['image_id']}.webp").exists()
 
 
+def test_upload_basis_also_analyzed(tmp_path, monkeypatch):
+    """spec：basis 也跑视觉分析，返回 description 但不下发 suggested_config。"""
+    monkeypatch.setenv("UPLOADS_DIR", str(tmp_path))
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setattr("app.api.uploads._settings", None)
+    monkeypatch.setattr("app.api.uploads.analyze_image",
+                        lambda path, llm: ImageAnalysis(description="人物立绘",
+                                                        suggested_config=ImageConfig()))
+    client = TestClient(app)
+    resp = client.post("/api/uploads",
+                       files={"file": ("x.png", make_png(), "image/png")},
+                       data={"purpose": "basis"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["analysis"]["description"] == "人物立绘"
+    assert "suggested_config" not in body["analysis"]
+
+
 def test_upload_corrupt_body_returns_422(tmp_path, monkeypatch):
     monkeypatch.setenv("UPLOADS_DIR", str(tmp_path))
     monkeypatch.setattr("app.api.uploads._settings", None)

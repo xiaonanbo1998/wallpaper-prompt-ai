@@ -1,0 +1,44 @@
+import { Button, message } from 'antd'
+
+export interface ResultTag {
+  key: string
+  label: string
+}
+
+export default function ResultCard({
+  prompt,
+  tags,
+  onCopy,
+}: {
+  prompt: string
+  tags: ResultTag[]
+  onCopy?: () => void
+}) {
+  const copy = () => {
+    navigator.clipboard
+      .writeText(prompt)
+      .then(() => message.success('已复制'))
+      .catch(() => message.error('复制失败'))
+    onCopy?.()
+  }
+  return (
+    <div className="result-card">
+      <div className="rc-head">
+        <span className="rc-title">生成结果</span>
+        <Button size="small" onClick={copy}>
+          复制
+        </Button>
+      </div>
+      <div className="rc-body">{prompt}</div>
+      {tags.length > 0 && (
+        <div className="rc-tags">
+          {tags.map((t) => (
+            <span key={t.key} className="tag">
+              {t.label}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

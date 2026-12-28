@@ -1,15 +1,20 @@
-import { useCallback, useState } from 'react'
-import { useConfigStore } from '../stores/configStore'
+import { useCallback, useRef, useState } from 'react'
+import { useConfigStore, type ImageConfig } from '../stores/configStore'
+import { useConversationStore } from '../stores/conversationStore'
+import type { ImagePurpose } from '../components/PurposeTag'
 
 export interface UploadedImage {
   id: string
   description: string
+  purpose: ImagePurpose
 }
 
 export interface ChatMessage {
   role: 'user' | 'assistant' | 'error'
   text: string
   images?: string[] // /api/uploads/{id} URL
+  purposes?: string[]
+  tags?: { key: string; label: string }[]
 }
 
 export type ChatStage = 'parsing' | 'drafting'
@@ -18,45 +23,73 @@ interface SSEPayload {
   stage?: string
   prompt?: string
   message?: string
-}
-
-function buildBody(text: string, images: UploadedImage[]) {
-  const { config, targetModel, llmName } = useConfigStore.getState()
-  const descs = images.filter((i) => i.description).map((i) => i.description).join('；')
-  const image_description = descs ? `参考图片画面描述：${descs}` : ''
-  return {
-    image_config: config,
-    dialogue: text,
-    image_description,
-    target_model: targetModel,
-    llm_name: llmName || undefined,
-  }
+  conversation_id?: number
 }
 
 const API_BASE = '/api'
 
-export function useChatStream(onFinal: (prompt: string) => void) {
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+// 追加一条消息到当前会话（hook 与 SSE 回调共用；含 error 角色等仅前端存在的形态）
+const append = (msg: ChatMessage) =>
+  useConversationStore.setState((s) => ({ messages: [...s.messages, msg] }))
+
+function buildBody(text: string, images: UploadedImage[], conversationId: number | null) {
+  const { config, targetModel, llmName } = useConfigStore.getState()
+  const descs = images.filter((i) => i.description).map((i) => i.description).join('；')
+  return {
+    image_config: config,
+    dialogue: text,
+    image_description: descs, // 后端 parse_config 统一加「参考图：」前缀
+    image_ids: images.map((i) => i.id),
+    image_purposes: images.map((i) => i.purpose),
+    target_model: targetModel,
+    llm_name: llmName || undefined,
+    conversation_id: conversationId ?? undefined,
+  }
+}
+
+function tagsFromConfig(c: ImageConfig): { key: string; label: string }[] {
+  return [
+    { key: 'ar', label: c.aspect_ratio },
+    { key: 'res', label: c.resolution },
+    { key: 'style', label: c.style },
+    { key: 'tone', label: c.color_tone },
+    { key: 'tex', label: c.texture },
+  ].filter((t) => t.label)
+}
+
+export function useChatStream(
+  onFinal: (prompt: string) => void,
+  onConversationId?: (conversationId: number | undefined) => void,
+) {
   const [streaming, setStreaming] = useState(false)
   const [stage, setStage] = useState<ChatStage | null>(null)
   const [lastInput, setLastInput] = useState<{ text: string; images: UploadedImage[] } | null>(
     null,
   )
+  // 发送时刻的参数快照，用于 assistant 结果卡片渲染 tags
+  const lastConfig = useRef<{ key: string; label: string }[]>([])
 
   const sendMessage = useCallback(
     async (text: string, images: UploadedImage[] = []) => {
+      const convId = useConversationStore.getState().currentId
+      // 竞态守卫快照：流式期间若发生会话切换（currentId 变化或重新拉取会话使 fetchSeq 递增），
+      // 迟到的 final/error/网络错误不再 append 到已切换的会话
+      const seq = useConversationStore.getState().fetchSeq
+      lastConfig.current = tagsFromConfig(useConfigStore.getState().config)
       setLastInput({ text, images })
-      setMessages((m) => [
-        ...m,
-        { role: 'user', text, images: images.map((i) => `${API_BASE}/uploads/${i.id}`) },
-      ])
+      append({
+        role: 'user',
+        text,
+        images: images.map((i) => `${API_BASE}/uploads/${i.id}`),
+        purposes: images.map((i) => i.purpose),
+      })
       setStreaming(true)
       setStage(null)
       try {
         const resp = await fetch(`${API_BASE}/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(buildBody(text, images)),
+          body: JSON.stringify(buildBody(text, images, convId)),
         })
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
         if (!resp.body) throw new Error('无响应流')
@@ -69,34 +102,45 @@ export function useChatStream(onFinal: (prompt: string) => void) {
           buf += decoder.decode(value, { stream: true })
           const blocks = buf.split(/\r?\n\r?\n/)
           buf = blocks.pop() ?? ''
-          for (const block of blocks) handleBlock(block, setMessages, onFinal, setStage)
+          for (const block of blocks) {
+            handleBlock(block, lastConfig.current, convId, seq, onFinal, setStage, onConversationId)
+          }
         }
         const leftover = buf
           .split(/\r?\n\r?\n/)
           .find((b) => b.includes('event: ') && b.includes('data: '))
-        if (leftover) handleBlock(leftover, setMessages, onFinal, setStage)
+        if (leftover) {
+          handleBlock(leftover, lastConfig.current, convId, seq, onFinal, setStage, onConversationId)
+        }
       } catch (e) {
-        setMessages((m) => [...m, { role: 'error', text: `网络错误：${e}` }])
+        // 与 SSE error/final 事件同一守卫：流式期间切换会话后，网络错误不应串进新会话
+        const s = useConversationStore.getState()
+        if (s.currentId === convId && s.fetchSeq === seq) {
+          append({ role: 'error', text: `网络错误：${e}` })
+        }
       } finally {
         setStreaming(false)
         setStage(null)
       }
     },
-    [onFinal],
+    [onFinal, onConversationId],
   )
 
   const retry = useCallback(() => {
     if (lastInput) sendMessage(lastInput.text, lastInput.images)
   }, [lastInput, sendMessage])
 
-  return { messages, streaming, stage, sendMessage, retry }
+  return { streaming, stage, sendMessage, retry }
 }
 
 function handleBlock(
   block: string,
-  setMessages: (f: (m: ChatMessage[]) => ChatMessage[]) => void,
+  tags: { key: string; label: string }[],
+  convId: number | null,
+  seq: number,
   onFinal: (p: string) => void,
   setStage: (s: ChatStage | null) => void,
+  onConversationId?: (conversationId: number | undefined) => void,
 ) {
   const lines = block.split('\n')
   const event = lines.find((l) => l.startsWith('event: '))?.slice(7).trim()
@@ -111,15 +155,34 @@ function handleBlock(
   } catch {
     return
   }
+  // 守卫：流式期间用户切换会话（currentId 变化或 selectConversation 重拉使 fetchSeq 递增）
+  // 会覆盖 store.messages，此时 append 会把结果串进错误会话
+  // （后端已持久化到发起会话，切回时由 selectConversation 重拉自愈）
+  const guarded = () => {
+    const s = useConversationStore.getState()
+    return s.currentId === convId && s.fetchSeq === seq
+  }
   if (event === 'stage') {
     setStage(payload.stage === 'parsing' || payload.stage === 'drafting' ? payload.stage : null)
   } else if (event === 'final') {
     const prompt = payload.prompt
     if (typeof prompt === 'string') {
-      setMessages((m) => [...m, { role: 'assistant', text: prompt }])
+      if (guarded()) {
+        append({ role: 'assistant', text: prompt, tags })
+      }
       onFinal(prompt)
+      // 新会话首轮（convId 为 null）才把流式返回的 id 设为当前会话，避免打断用户已切换的目标
+      if (convId === null && typeof payload.conversation_id === 'number') {
+        useConversationStore.getState().setCurrentFromFinal(payload.conversation_id)
+      }
+      if (typeof payload.conversation_id === 'number') {
+        useConversationStore.getState().loadConversations()
+      }
+      onConversationId?.(payload.conversation_id)
     }
   } else if (event === 'error') {
-    setMessages((m) => [...m, { role: 'error', text: `生成失败：${payload.message ?? '未知错误'}` }])
+    if (guarded()) {
+      append({ role: 'error', text: `生成失败：${payload.message ?? '未知错误'}` })
+    }
   }
 }

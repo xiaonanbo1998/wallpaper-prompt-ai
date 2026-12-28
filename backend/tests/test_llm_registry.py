@@ -64,10 +64,26 @@ def test_pick_vision_model_prefers_openai_when_both_set(monkeypatch):
 
 
 def test_pick_vision_model_no_keys_raises(monkeypatch):
-    for k in ("OPENAI_API_KEY", "DEEPSEEK_API_KEY", "DASHSCOPE_API_KEY"):
+    for k in ("OPENAI_API_KEY", "DEEPSEEK_API_KEY", "DASHSCOPE_API_KEY", "ARK_API_KEY",
+              "ARK_CODING_API_KEY"):
         monkeypatch.delenv(k, raising=False)
     with pytest.raises(NoSuitableModel):
         pick_vision_model()
+
+
+def test_build_chat_model_ark_uses_openai_compat_base_url():
+    from app.llm.registry import ARK_BASE_URL, build_chat_model
+
+    llm = build_chat_model("ark", "ark-key", "doubao-seed-2-1-turbo-260628")
+    assert llm.openai_api_base == ARK_BASE_URL
+
+
+def test_build_chat_model_ark_coding_uses_anthropic_compat_base_url():
+    from app.llm.registry import ARK_CODING_BASE_URL, build_chat_model
+
+    llm = build_chat_model("ark_coding", "ark-key", "ark-code-latest")
+    assert ARK_CODING_BASE_URL in llm.anthropic_api_url
+    assert llm.model == "ark-code-latest"
 
 
 def test_get_llm_raises_without_key(monkeypatch):

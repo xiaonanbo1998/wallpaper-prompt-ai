@@ -38,3 +38,23 @@ class HistoryRecord(SQLModel, table=True):
     target_model: str
     llm_used: str
     created_at: datetime = Field(default_factory=utcnow)
+
+
+class ConversationRecord(SQLModel, table=True):
+    __tablename__ = "conversations"
+    id: int | None = Field(default=None, primary_key=True)
+    title: str
+    pinned: bool = False
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class MessageRecord(SQLModel, table=True):
+    __tablename__ = "messages"
+    id: int | None = Field(default=None, primary_key=True)
+    conversation_id: int = Field(index=True, foreign_key="conversations.id")
+    role: str  # "user" | "assistant"
+    text: str
+    image_ids_json: str = "[]"
+    image_purposes_json: str = "[]"
+    created_at: datetime = Field(default_factory=utcnow)

@@ -11,5 +11,6 @@ class ChatState(TypedDict):
     scene: str
     prompt: str
     issues: list[str]
+    history: list[dict]  # 近期对话 [{"role", "text"}]，仅 draft 拼接进 prompt
     # 是否已执行过一轮 refine（参数缺失检查只在首轮做，保证"只修一轮"）
     refined: bool

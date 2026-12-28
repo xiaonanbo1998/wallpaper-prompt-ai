@@ -1,4 +1,4 @@
-import { Button, Card, Popconfirm, Space, Tag, message } from 'antd'
+import { Button, Modal, message } from 'antd'
 import { useEffect, useState } from 'react'
 import { listPresets, listTemplates, saveTemplate, deleteTemplate } from '../api/library'
 import type { PresetDTO } from '../types'
@@ -27,30 +27,30 @@ export default function PresetCards() {
   }
 
   return (
-    <Card title="预设模板" size="small">
-      <Space wrap>
+    <div style={{ padding: '14px 16px', borderBottom: '1px solid #d9dcdb' }}>
+      <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 10 }}>预设模板</div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         {presets.map((p) => (
-          <Card key={p.name} size="small" style={{ width: 220 }}
-            actions={[<Button key="apply" type="link" onClick={() => apply(p)}>一键套用</Button>]}>
-            <b>{p.name}</b>
-            <div><Tag>{p.target_model}</Tag><Tag>{p.aspect_ratio}</Tag></div>
-            <div style={{ fontSize: 12 }}>{p.remark}</div>
-          </Card>
+          <div key={p.name} className="preset-chip" onClick={() => apply(p)}>
+            <div style={{ fontSize: 12.5, fontWeight: 500 }}>{p.name}</div>
+            <div style={{ fontSize: 10.5, color: '#4c4c4c' }}>{p.target_model} · {p.aspect_ratio}</div>
+          </div>
         ))}
         {templates.map((p) => (
-          <Card key={`t-${p.id}`} size="small" style={{ width: 220 }}
-            actions={[
-              <Button key="a" type="link" onClick={() => apply(p)}>套用</Button>,
-              <Popconfirm key="d" title="确认删除？" onConfirm={async () => {
+          <div key={`t-${p.id}`} className="preset-chip mine" onClick={() => apply(p)}>
+            <div style={{ fontSize: 12.5, fontWeight: 500 }}>{p.name}</div>
+            <span className="chip-del" onClick={(e) => {
+              e.stopPropagation()
+              Modal.confirm({ title: '确认删除？', onOk: async () => {
                 await deleteTemplate(p.id!)
                 setTemplates(await listTemplates())
-              }}><Button type="link" danger>删除</Button></Popconfirm>,
-            ]}>
-            <b>{p.name}</b>
-          </Card>
+              }})
+            }}>✕</span>
+          </div>
         ))}
-        <Button onClick={saveCurrent}>💾 存当前参数为模板</Button>
-      </Space>
-    </Card>
+      </div>
+      <Button block type="dashed" size="small" style={{ marginTop: 8 }}
+        onClick={saveCurrent}>＋ 存当前参数为模板</Button>
+    </div>
   )
 }
