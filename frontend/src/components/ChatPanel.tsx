@@ -72,7 +72,7 @@ export default function ChatPanel() {
     // 上传中状态反馈：把全部待传张置为 uploading
     setStaged((cur) => cur.map((s) => (s.status === 'error' ? s : { ...s, status: 'uploading' as const })))
     const uploaded: UploadedImage[] = []
-    let failed = 0
+    const failedUrls = new Set<string>()
     for (const s of usable) {
       try {
         uploaded.push(await uploadImage(s.file, 'analyze'))
@@ -81,19 +81,26 @@ export default function ChatPanel() {
           try {
             uploaded.push(await uploadImage(s.file, 'reference')) // 降级：跳过分析拿 id
           } catch {
-            failed++
+            failedUrls.add(s.objectUrl)
           }
         } else {
-          failed++
+          failedUrls.add(s.objectUrl)
         }
       }
     }
     uploadingRef.current = false
-    if (failed > 0) {
-      message.warning(`${failed} 张图片上传失败，已跳过（可删除红框图后重试）`)
-      setStaged((cur) => cur.map((s) => (s.status === 'uploading' ? { ...s, status: 'error', errorMsg: '上传失败' } : s)))
-    } else {
-      setStaged((cur) => { cur.forEach((s) => URL.revokeObjectURL(s.objectUrl)); return [] })
+    const uploadedUrls = new Set(usable.filter((s) => !failedUrls.has(s.objectUrl)).map((s) => s.objectUrl))
+    // 已上传的从暂存区移除（回收 URL），仅失败张保留并标红
+    setStaged((cur) =>
+      cur
+        .filter((s) => !uploadedUrls.has(s.objectUrl))
+        .map((s) => (failedUrls.has(s.objectUrl) ? { ...s, status: 'error' as const, errorMsg: '上传失败' } : s)),
+    )
+    for (const s of usable) {
+      if (uploadedUrls.has(s.objectUrl)) URL.revokeObjectURL(s.objectUrl)
+    }
+    if (failedUrls.size > 0) {
+      message.warning(`${failedUrls.size} 张图片上传失败，已跳过（可删除红框图后重试）`)
     }
     if (uploaded.length === 0 && usable.length > 0 && !text.trim()) return // 全失败且无文字
     await sendMessage(text, uploaded)
