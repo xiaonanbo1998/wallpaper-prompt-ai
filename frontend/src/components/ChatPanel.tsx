@@ -1,5 +1,5 @@
-import { CopyOutlined, EditOutlined, LoadingOutlined, SendOutlined } from '@ant-design/icons'
-import { message } from 'antd'
+import { CopyOutlined, EditOutlined, LoadingOutlined, ReloadOutlined, SendOutlined } from '@ant-design/icons'
+import { message, Tooltip } from 'antd'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import ResultCard from './ResultCard'
@@ -190,22 +190,45 @@ export default function ChatPanel() {
                     ))}
                   </div>
                 )}
-                {/* DeepSeek 式 hover 操作：复制/编辑，出现在气泡下方 */}
+                {/* DeepSeek 式 hover 操作：复制/编辑，出现在气泡下方；Tooltip 即时提示（bug 反馈 5） */}
                 <div className="user-msg-actions">
-                  <button type="button" title="复制" onClick={() => copyUserMessage(m)}>
-                    <CopyOutlined />
-                  </button>
-                  <button type="button" title="编辑" onClick={() => startEditUserMessage(m)}>
-                    <EditOutlined />
-                  </button>
+                  <Tooltip title="复制">
+                    <button type="button" aria-label="复制" onClick={() => copyUserMessage(m)}>
+                      <CopyOutlined />
+                    </button>
+                  </Tooltip>
+                  <Tooltip title="编辑">
+                    <button type="button" aria-label="编辑" onClick={() => startEditUserMessage(m)}>
+                      <EditOutlined />
+                    </button>
+                  </Tooltip>
                 </div>
               </div>
             ) : m.role === 'error' ? (
               <div className="error-msg-wrap">
                 <div className="bubble-error">{m.text}</div>
-                {/* 重试按钮放在气泡外的底部（DeepSeek 风格） */}
-                <button type="button" className="retry-below" onClick={retry}>
-                  <LoadingOutlined spin={streaming} />
+                {/* 重试按钮放在气泡外的底部（DeepSeek 风格）；空闲态用刷新图标，
+                    不再用 LoadingOutlined——失败未重试时看着像仍在加载（bug 反馈 1）；
+                    刷新后 lastInput 为空，用错误气泡前一条 user 消息重建重试输入 */}
+                <button
+                  type="button"
+                  className="retry-below"
+                  onClick={() => {
+                    // 从错误气泡前一条 user 消息重建重试输入（图片 id 从 /api/uploads/{id} URL 还原）
+                    const prevUser = [...messages.slice(0, i)].reverse().find((x) => x.role === 'user')
+                    retry(prevUser
+                      ? {
+                          text: prevUser.text,
+                          images: (prevUser.images ?? []).map((url) => ({
+                            id: url.split('/').pop() ?? '',
+                            description: '',
+                          })),
+                        }
+                      : undefined)
+                  }}
+                  disabled={streaming}
+                >
+                  <ReloadOutlined spin={streaming} />
                   <span>重试</span>
                 </button>
               </div>

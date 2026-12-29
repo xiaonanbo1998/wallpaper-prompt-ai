@@ -103,6 +103,30 @@ def _persist_turn(session, conv_id: int | None, user_text: str,
         return None
 
 
+def _persist_error_turn(session, req: ChatRequest, error_text: str) -> None:
+    """失败轮也落库：user（含参数快照）+ error 消息，刷新/重进后错误提示不丢。
+    LLM history 与前端渲染都会剔除/特殊处理 error 角色；重试成功后再写正常一轮。"""
+    try:
+        session.rollback()  # 异常路径先复位会话状态再写库
+        repo = SqliteConversationRepo(session)
+        conv_id = req.conversation_id
+        if conv_id is None or repo.get(conv_id) is None:  # 不存在按新会话处理
+            conv = repo.save(ConversationRecord(
+                title=(req.dialogue or "图片会话")[:20]))
+            conv_id = conv.id
+        repo.add_message(MessageRecord(
+            conversation_id=conv_id, role="user", text=req.dialogue,
+            image_ids_json=json.dumps(req.image_ids),
+            image_purposes_json=json.dumps(
+                _normalize_purposes(req.image_purposes, len(req.image_ids))),
+            image_config_json=req.image_config.model_dump_json()))
+        repo.add_message(MessageRecord(
+            conversation_id=conv_id, role="error", text=error_text))
+        repo.touch(conv_id)
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).warning("错误轮持久化失败", exc_info=True)
+
+
 @router.post("/chat")
 async def chat(req: ChatRequest, session: Session = Depends(get_session)):
     async def _stream_inner():
@@ -118,7 +142,8 @@ async def chat(req: ChatRequest, session: Session = Depends(get_session)):
             conv_repo = SqliteConversationRepo(session)
             history = build_history_window([
                 {"role": m.role, "text": m.text}
-                for m in conv_repo.list_messages(req.conversation_id)])
+                for m in conv_repo.list_messages(req.conversation_id)
+                if m.role != "error"])  # error 仅前端展示，不进 LLM 上下文
         yield _sse("stage", {"stage": "parsing"})
         graph = build_graph(llm=llm)
         state = {
@@ -176,5 +201,7 @@ async def chat(req: ChatRequest, session: Session = Depends(get_session)):
                 yield chunk
         except Exception as e:  # noqa: BLE001 统一错误事件协议
             yield _sse("error", {"code": "llm_error", "message": str(e), "retryable": True})
+            # 错误轮落库（文本与前端展示一致带「生成失败：」前缀），刷新后不丢
+            _persist_error_turn(session, req, f"生成失败：{e}")
 
     return StreamingResponse(stream(), media_type="text/event-stream")

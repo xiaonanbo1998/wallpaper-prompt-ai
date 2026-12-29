@@ -43,9 +43,8 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
       const detail = await getConversation(id)
       // 过期回填丢弃：GET 期间用户已切走（fetchSeq 被更新的 selectConversation 递增）
       if (seq !== get().fetchSeq) return
-      // MessageDTO → 渲染模型：error 角色不会出现在历史里；
-      // user 消息带发送时刻 image_config 快照 → 还原配置 tags（气泡/结果卡片）；
-      // assistant 消息自身无快照，继承其前一条 user 消息的 tags（bug 反馈：结果卡片也要展示配置 tags）
+      // MessageDTO → 渲染模型：user 消息带发送时刻 image_config 快照 → 还原配置 tags（气泡/结果卡片）；
+      // assistant / error 消息自身无快照，继承其前一条 user 消息的 tags（结果卡片/错误气泡对齐展示）
       let lastUserTags: { key: string; label: string }[] | undefined
       const messages: ChatMessage[] = detail.messages.map((m) => {
         const cfg = m.image_config ?? {}
@@ -60,7 +59,7 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
         return {
           role: m.role,
           text: m.text,
-          ...(m.role === 'assistant' && lastUserTags
+          ...((m.role === 'assistant' || m.role === 'error') && lastUserTags
             ? { tags: lastUserTags }
             : tags.length > 0
               ? { tags }

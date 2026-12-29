@@ -53,7 +53,7 @@ class MessageRecord(SQLModel, table=True):
     __tablename__ = "messages"
     id: int | None = Field(default=None, primary_key=True)
     conversation_id: int = Field(index=True, foreign_key="conversations.id")
-    role: str  # "user" | "assistant"
+    role: str  # "user" | "assistant" | "error"（error=失败轮错误提示，仅前端渲染为错误气泡）
     text: str
     image_ids_json: str = "[]"
     image_purposes_json: str = "[]"

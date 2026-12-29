@@ -21,7 +21,7 @@ export interface ConversationDTO {
 
 export interface MessageDTO {
   id: number
-  role: 'user' | 'assistant'
+  role: 'user' | 'assistant' | 'error' // error=失败轮错误提示（不进 LLM 上下文，前端渲染错误气泡）
   text: string
   image_ids: string[]
   purposes: string[]

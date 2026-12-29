@@ -72,7 +72,22 @@ def test_chat_stream(tmp_path, monkeypatch):
     assert rows[0].llm_used == final["llm_used"]
 
 
-def test_chat_error_event(monkeypatch):
+def test_chat_error_event(monkeypatch, tmp_path):
+    from sqlmodel import SQLModel, Session, create_engine, select
+
+    from app.storage import db as db_mod
+    from app.storage.models import MessageRecord
+
+    # 隔离到临时数据库：错误轮会落库，避免污染真实 data/app.db
+    monkeypatch.setattr(db_mod, "_engine", None)
+
+    def fake_engine():
+        engine = create_engine(f"sqlite:///{tmp_path}/e.db")
+        SQLModel.metadata.create_all(engine)
+        return engine
+
+    monkeypatch.setattr(db_mod, "get_engine", fake_engine)
+
     from app.api import chat as chat_mod
 
     def boom(**kw):
@@ -84,15 +99,33 @@ def test_chat_error_event(monkeypatch):
     monkeypatch.setattr(chat_mod, "get_llm", lambda name: None)
     client = TestClient(app)
     resp = client.post("/api/chat", json={
-        "image_config": {"aspect_ratio": "16:9"}, "dialogue": "", "target_model": "gpt"})
+        "image_config": {"aspect_ratio": "16:9"}, "dialogue": "画个夜景", "target_model": "gpt"})
     events = parse_sse(resp.text)
     err = next(d for k, d in events if k == "error")
     assert err["code"] == "llm_error"
     assert err["retryable"] is True
     assert err["message"] == "api down"
+    # 错误轮落库：user + error 两条消息，刷新/重进后错误提示不丢
+    with Session(db_mod.get_engine()) as s:
+        msgs = list(s.exec(select(MessageRecord).order_by(MessageRecord.id)))
+        assert [m.role for m in msgs] == ["user", "error"]
+        assert msgs[0].text == "画个夜景"
+        assert msgs[1].text == "生成失败：api down"
 
 
-def test_chat_missing_key_friendly_error(monkeypatch):
+def test_chat_missing_key_friendly_error(monkeypatch, tmp_path):
+    from sqlmodel import SQLModel, create_engine
+
+    from app.storage import db as db_mod
+    monkeypatch.setattr(db_mod, "_engine", None)
+
+    def fake_engine():
+        engine = create_engine(f"sqlite:///{tmp_path}/m.db")
+        SQLModel.metadata.create_all(engine)
+        return engine
+
+    monkeypatch.setattr(db_mod, "get_engine", fake_engine)
+
     from app.api import chat as chat_mod
 
     # 请求显式指定 gpt-4o，但无 OPENAI_API_KEY → 拦截并提示

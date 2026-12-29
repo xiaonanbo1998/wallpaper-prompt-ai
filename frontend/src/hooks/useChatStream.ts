@@ -162,9 +162,15 @@ export function useChatStream(
     [onFinal, onConversationId],
   )
 
-  const retry = useCallback(() => {
-    if (lastInput) sendMessage(lastInput.text, lastInput.images)
-  }, [lastInput, sendMessage])
+  // 重试：优先用本次会话内存里的 lastInput；刷新后为空则用 fallback
+  // （由错误气泡前一条 user 消息重建），保证历史里的错误也能重试
+  const retry = useCallback(
+    (fallback?: { text: string; images: UploadedImage[] }) => {
+      const input = lastInput ?? fallback
+      if (input) sendMessage(input.text, input.images)
+    },
+    [lastInput, sendMessage],
+  )
 
   return { streaming, stage, sendMessage, retry }
 }

@@ -1,4 +1,5 @@
-import { Button, message } from 'antd'
+import { CopyOutlined } from '@ant-design/icons'
+import { message } from 'antd'
 
 export interface ResultTag {
   key: string
@@ -25,9 +26,6 @@ export default function ResultCard({
     <div className="result-card">
       <div className="rc-head">
         <span className="rc-title">生成结果</span>
-        <Button size="small" onClick={copy}>
-          复制
-        </Button>
       </div>
       <div className="rc-body">{prompt}</div>
       {/* 关键配置以 tag 形式展示（画幅/分辨率等来自发送时刻参数快照） */}
@@ -40,6 +38,13 @@ export default function ResultCard({
           ))}
         </div>
       )}
+      {/* DeepSeek 式：操作按钮放气泡底部（bug 反馈 2） */}
+      <div className="rc-foot">
+        <button type="button" className="rc-copy" onClick={copy}>
+          <CopyOutlined />
+          <span>复制</span>
+        </button>
+      </div>
     </div>
   )
 }

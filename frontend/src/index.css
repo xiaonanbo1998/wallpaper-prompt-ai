@@ -58,7 +58,11 @@ html, body {
 .app-layout {
   display: grid;
   grid-template-columns: 240px 1fr;
+  /* 显式锁定单行：内容超高时不再产生隐式 auto 行把聊天区撑出视口
+     （否则消息不滚动、输入区被 body overflow:hidden 裁掉，bug 反馈 4） */
+  grid-template-rows: minmax(0, 1fr);
   height: calc(100vh - var(--header-h));
+  overflow: hidden;
 }
 .conv-sidebar {
   background: var(--surface);
@@ -195,7 +199,11 @@ html, body {
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
-.retry-below:hover {
+.retry-below:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.retry-below:hover:not(:disabled) {
   border-color: var(--accent);
   color: var(--accent);
   background: var(--accent-soft);
@@ -249,6 +257,11 @@ html, body {
   gap: 5px;
   padding: 0 14px 12px;
 }
+/* DeepSeek 式：操作按钮放气泡底部而非头部（bug 反馈 2） */
+.rc-foot {
+  display: flex;
+  padding: 0 14px 12px;
+}
 /* 统一 tag 基准：等高 pill、行高锁定（bug 反馈 4：写实摄影 tag 与 9:16/1080p 样式不一致） */
 .tag {
   display: inline-flex;
@@ -267,6 +280,25 @@ html, body {
 .tag.key {
   color: var(--accent);
   border-color: var(--accent);
+  background: var(--accent-soft);
+}
+/* 结果卡片底部操作按钮（与 .retry-below 同款描边样式） */
+.rc-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.rc-copy:hover {
+  border-color: var(--accent);
+  color: var(--accent);
   background: var(--accent-soft);
 }
 
