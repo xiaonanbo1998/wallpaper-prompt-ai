@@ -92,14 +92,15 @@ html, body {
 }
 .chat-messages {
   flex: 1;
+  min-height: 0;     /* 允许收缩滚动，内容再多也不把输入区挤出视口（bug 反馈 6） */
   overflow-y: auto;
-  padding: 24px 32px;
+  padding: 20px 32px;
   width: 100%;
-  max-width: 900px;  /* 大屏下消息列限宽居中，避免右侧大片空白 */
+  max-width: 860px;  /* 大屏下消息列限宽居中，留白参考 DeepSeek（窄一档更聚焦） */
   margin: 0 auto;
 }
 .msg {
-  margin-bottom: 18px;
+  margin-bottom: 24px;
   display: flex;
   flex-direction: column;
 }
@@ -118,12 +119,57 @@ html, body {
   background: var(--surface);
   border: 1px solid var(--line);
   text-align: left;
+  word-break: break-word;
 }
 .msg.user .bubble {
   background: var(--accent);
   color: var(--accent-ink);
   border: none;
   border-bottom-right-radius: 4px;
+}
+/* 用户消息容器：flex 列 + 收尾对齐，修掉气泡右侧被撑开的多余空白（bug 反馈 1） */
+.user-msg-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: 100%;
+}
+/* DeepSeek 式用户消息操作：气泡下方 hover 出现复制/编辑（bug 反馈 5） */
+.user-msg-actions {
+  display: flex;
+  gap: 4px;
+  padding-top: 4px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.msg.user:hover .user-msg-actions {
+  opacity: 1;
+}
+.user-msg-actions button {
+  width: 26px;
+  height: 26px;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, color 0.15s;
+}
+.user-msg-actions button:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* 错误消息：气泡 + 气泡外底部的重试按钮（DeepSeek 风格，bug 反馈 3） */
+.error-msg-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
 }
 .bubble-error {
   display: inline-block;
@@ -133,20 +179,26 @@ html, body {
   color: #b03030;
   max-width: 72%;
   text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
-.retry-inline {
-  padding: 3px 14px;
-  border: 1px solid rgba(176, 48, 48, 0.45);
-  border-radius: 12px;
-  background: transparent;
-  color: #b03030;
+.retry-below {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--muted);
   font-size: 12px;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
-.retry-inline:hover {
-  background: rgba(176, 48, 48, 0.08);
-  border-color: #b03030;
+.retry-below:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .thumb-row {
@@ -197,13 +249,20 @@ html, body {
   gap: 5px;
   padding: 0 14px 12px;
 }
+/* 统一 tag 基准：等高 pill、行高锁定（bug 反馈 4：写实摄影 tag 与 9:16/1080p 样式不一致） */
 .tag {
-  padding: 1px 8px;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: 11px;
   font-size: 11px;
+  line-height: 16px;
+  height: 22px;
+  box-sizing: border-box;
   color: var(--muted);
+  white-space: nowrap;
 }
 .tag.key {
   color: var(--accent);
@@ -238,8 +297,10 @@ html, body {
   border-top: 1px solid var(--line);
   background: var(--surface);
   width: 100%;
-  max-width: 964px;  /* 与消息列（900+2×32 padding）对齐居中 */
+  max-width: 924px;  /* 与消息列（860+2×32 padding）对齐居中 */
   margin: 0 auto;
+  flex-shrink: 0;    /* 输入区固定高度不被消息区挤压（bug 反馈 6） */
+  overflow: visible;
 }
 .input-bar {
   display: flex;
@@ -455,7 +516,7 @@ html, body {
   margin-top: 6px;
 }
 .btn-send {
-  padding: 9px 22px;
+  padding: 0;
   background: var(--accent);
   color: var(--accent-ink);
   border: none;
@@ -464,6 +525,10 @@ html, body {
   font-weight: 550;
   cursor: pointer;
   flex-shrink: 0;
+  /* 圆形发送按钮：图标水平垂直居中（bug 反馈 8） */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   transition: transform 0.15s cubic-bezier(0.23, 1, 0.32, 1), opacity 0.15s;
 }
 .btn-send:hover:not(:disabled) {

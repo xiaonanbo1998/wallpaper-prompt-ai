@@ -30,6 +30,7 @@ export default function ResultCard({
         </Button>
       </div>
       <div className="rc-body">{prompt}</div>
+      {/* 关键配置以 tag 形式展示（画幅/分辨率等来自发送时刻参数快照） */}
       {tags.length > 0 && (
         <div className="rc-tags">
           {tags.map((t) => (

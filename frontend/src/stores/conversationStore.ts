@@ -44,24 +44,31 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
       // 过期回填丢弃：GET 期间用户已切走（fetchSeq 被更新的 selectConversation 递增）
       if (seq !== get().fetchSeq) return
       // MessageDTO → 渲染模型：error 角色不会出现在历史里；
-      // user 消息带发送时刻 image_config 快照 → 还原配置 tags（气泡/结果卡片）
+      // user 消息带发送时刻 image_config 快照 → 还原配置 tags（气泡/结果卡片）；
+      // assistant 消息自身无快照，继承其前一条 user 消息的 tags（bug 反馈：结果卡片也要展示配置 tags）
+      let lastUserTags: { key: string; label: string }[] | undefined
       const messages: ChatMessage[] = detail.messages.map((m) => {
         const cfg = m.image_config ?? {}
-        const tags = [
+        const tags = ([
           cfg.aspect_ratio && { key: 'ar', label: cfg.aspect_ratio },
           cfg.resolution && { key: 'res', label: cfg.resolution },
           cfg.style && { key: 'style', label: cfg.style },
           cfg.color_tone && { key: 'tone', label: cfg.color_tone },
           cfg.texture && { key: 'tex', label: cfg.texture },
-        ].filter(Boolean) as { key: string; label: string }[]
+        ].filter(Boolean) || []) as { key: string; label: string }[]
+        if (m.role === 'user') lastUserTags = tags.length > 0 ? tags : undefined
         return {
           role: m.role,
           text: m.text,
+          ...(m.role === 'assistant' && lastUserTags
+            ? { tags: lastUserTags }
+            : tags.length > 0
+              ? { tags }
+              : {}),
           ...(m.image_ids.length > 0
             ? { images: m.image_ids.map((img) => `/api/uploads/${img}`) }
             : {}),
           ...(m.purposes.length > 0 ? { purposes: m.purposes } : {}),
-          ...(tags.length > 0 ? { tags } : {}),
         }
       })
       set({ messages })

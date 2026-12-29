@@ -1,10 +1,11 @@
+import { CopyOutlined, EditOutlined, LoadingOutlined, SendOutlined } from '@ant-design/icons'
 import { message } from 'antd'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import ResultCard from './ResultCard'
 import ImageStack, { type StagedImage } from './ImageStack'
 import ConfigToolbar from './ConfigToolbar'
-import { useChatStream, type UploadedImage } from '../hooks/useChatStream'
+import { useChatStream, type ChatMessage, type UploadedImage } from '../hooks/useChatStream'
 import { useConversationStore } from '../stores/conversationStore'
 import { uploadImage, UploadError } from '../api/uploads'
 
@@ -149,6 +150,19 @@ export default function ChatPanel() {
     setText('')
   }
 
+  const copyUserMessage = (m: ChatMessage) => {
+    navigator.clipboard
+      .writeText(m.text)
+      .then(() => message.success('已复制'))
+      .catch(() => message.error('复制失败'))
+  }
+
+  const startEditUserMessage = (m: ChatMessage) => {
+    // DeepSeek 式编辑：原文回填输入框并聚焦
+    setText(m.text)
+    inputRef.current?.focus()
+  }
+
   return (
     <div className="chat-area">
       <div className="chat-messages">
@@ -156,7 +170,7 @@ export default function ChatPanel() {
           <div key={i} className={`msg ${m.role === 'user' ? 'user' : 'assistant'}`}>
             <div className="who">{m.role === 'user' ? '我' : '助手'}</div>
             {m.role === 'user' ? (
-              <div>
+              <div className="user-msg-wrap">
                 <div className="bubble">{m.text}</div>
                 {m.tags && m.tags.length > 0 && (
                   <div className="rc-tags" style={{ justifyContent: 'flex-end', paddingTop: 6 }}>
@@ -176,11 +190,24 @@ export default function ChatPanel() {
                     ))}
                   </div>
                 )}
+                {/* DeepSeek 式 hover 操作：复制/编辑，出现在气泡下方 */}
+                <div className="user-msg-actions">
+                  <button type="button" title="复制" onClick={() => copyUserMessage(m)}>
+                    <CopyOutlined />
+                  </button>
+                  <button type="button" title="编辑" onClick={() => startEditUserMessage(m)}>
+                    <EditOutlined />
+                  </button>
+                </div>
               </div>
             ) : m.role === 'error' ? (
-              <div className="bubble-error">
-                <span style={{ display: 'block', marginBottom: m.text ? 8 : 0 }}>{m.text}</span>
-                <button type="button" className="retry-inline" onClick={retry}>重试</button>
+              <div className="error-msg-wrap">
+                <div className="bubble-error">{m.text}</div>
+                {/* 重试按钮放在气泡外的底部（DeepSeek 风格） */}
+                <button type="button" className="retry-below" onClick={retry}>
+                  <LoadingOutlined spin={streaming} />
+                  <span>重试</span>
+                </button>
               </div>
             ) : (
               <ResultCard prompt={m.text} tags={m.tags ?? []} />
@@ -233,9 +260,9 @@ export default function ChatPanel() {
                 className="btn-send"
                 disabled={streaming || (!text.trim() && staged.every((s) => s.status !== 'ready'))}
                 onClick={send}
-                style={{ marginLeft: 'auto', borderRadius: '50%', width: 38, height: 38 }}
+                style={{ marginLeft: 'auto', borderRadius: '50%', width: 40, height: 40 }}
               >
-                {streaming ? '…' : '➤'}
+                {streaming ? <LoadingOutlined /> : <SendOutlined />}
               </button>
             </div>
           </div>
