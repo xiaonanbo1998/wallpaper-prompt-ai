@@ -48,6 +48,8 @@ const FIELD_LABELS: Record<keyof ImageConfig, string> = {
   extra: '补充',
 }
 
+const TARGET_DEFAULTS = { gpt: 'gpt-4o', kling: 'deepseek-chat', jimeng: 'qwen-plus' }
+
 export function describeConfig(config: ImageConfig, targetModel: string): string {
   const parts = [
     `目标模型 ${targetModel}`,
@@ -66,13 +68,25 @@ export const useConfigStore = create<ConfigState>((set) => ({
   refreshModels: async () => {
     try {
       const models = await getJSON<ModelInfoDTO[]>('/models')
-      set({ models })
+      set((s) => {
+        const available = models.filter((m) => m.available)
+        const preferred = TARGET_DEFAULTS[s.targetModel]
+        const llmName = available.some((m) => m.name === s.llmName) ? s.llmName
+          : (available.find((m) => m.name === preferred) ?? available[0])?.name ?? ''
+        return { models, llmName }
+      })
     } catch {
       /* 后端不可达时保留现状 */
     }
   },
   setField: (k, v) => set((s) => ({ config: { ...s.config, [k]: v } })),
-  setTargetModel: (v) => set({ targetModel: v }),
+  setTargetModel: (v) => set((s) => {
+    const preferred = TARGET_DEFAULTS[v]
+    const available = s.models.filter((m) => m.available)
+    const llmName = available.some((m) => m.name === s.llmName) ? s.llmName
+      : (available.find((m) => m.name === preferred) ?? available[0])?.name ?? ''
+    return { targetModel: v, llmName }
+  }),
   setLLMName: (v) => set({ llmName: v }),
   applySuggestion: (partial) =>
     set((s) => ({ config: { ...s.config, ...partial } })),

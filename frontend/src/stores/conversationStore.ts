@@ -113,7 +113,7 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
     } catch { /* 同上 */ }
   },
   setCurrentFromFinal: (id) => {
-    if (id) set({ currentId: id })
+    if (id && get().currentId === null) set({ currentId: id })
   },
   reset: () => set({ conversations: [], currentId: null, messages: [] }),
 }))

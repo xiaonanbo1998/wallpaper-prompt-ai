@@ -34,6 +34,7 @@ html, body {
 
 /* ---- 顶栏 ---- */
 .app-header {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -88,17 +89,25 @@ html, body {
 
 /* ---- 聊天区 ---- */
 .chat-area {
-  display: flex;
-  flex-direction: column;
+  box-sizing: border-box;
+  position: relative;
   height: 100%;
   overflow: hidden;
   background: var(--bg);
 }
 .chat-messages {
-  flex: 1;
-  min-height: 0;     /* 允许收缩滚动，内容再多也不把输入区挤出视口（bug 反馈 6） */
+  box-sizing: border-box;
+  height: 100%;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #a1adb0 transparent;
+  scrollbar-gutter: stable both-edges;
+  scroll-padding-bottom: var(--composer-height, 0px);
+}
+.chat-transcript {
+  box-sizing: border-box;
   padding: 20px 32px;
+  padding-bottom: calc(20px + var(--composer-height, 0px));
   width: 100%;
   max-width: 860px;  /* 大屏下消息列限宽居中，留白参考 DeepSeek（窄一档更聚焦） */
   margin: 0 auto;
@@ -146,10 +155,11 @@ html, body {
   opacity: 0;
   transition: opacity 0.12s;
 }
-.msg.user:hover .user-msg-actions {
+.msg.user:hover .user-msg-actions,
+.msg.user:focus-within .user-msg-actions {
   opacity: 1;
 }
-.user-msg-actions button {
+.message-action {
   width: 26px;
   height: 26px;
   border: none;
@@ -163,9 +173,21 @@ html, body {
   justify-content: center;
   transition: background 0.15s, color 0.15s;
 }
-.user-msg-actions button:hover {
+.message-action:hover:not(:disabled),
+.message-action:focus-visible {
   background: var(--accent-soft);
   color: var(--accent);
+}
+.message-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.message-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (hover: none) {
+  .user-msg-actions { opacity: 1; }
 }
 
 /* 错误消息：气泡 + 气泡外底部的重试按钮（DeepSeek 风格，bug 反馈 3） */
@@ -186,29 +208,6 @@ html, body {
   white-space: pre-wrap;
   word-break: break-word;
 }
-.retry-below {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 16px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 12px;
-  cursor: pointer;
-  transition: border-color 0.15s, color 0.15s, background 0.15s;
-}
-.retry-below:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.retry-below:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-
 .thumb-row {
   display: flex;
   gap: 8px;
@@ -267,39 +266,15 @@ html, body {
   display: inline-flex;
   align-items: center;
   padding: 2px 9px;
-  background: var(--bg);
-  border: 1px solid var(--line);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
   border-radius: 11px;
   font-size: 11px;
   line-height: 16px;
   height: 22px;
   box-sizing: border-box;
-  color: var(--muted);
+  color: var(--accent);
   white-space: nowrap;
-}
-.tag.key {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-/* 结果卡片底部操作按钮（与 .retry-below 同款描边样式） */
-.rc-copy {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 16px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 12px;
-  cursor: pointer;
-  transition: border-color 0.15s, color 0.15s, background 0.15s;
-}
-.rc-copy:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--accent-soft);
 }
 
 /* ---- 流式状态 ---- */
@@ -325,27 +300,31 @@ html, body {
 
 /* ---- 输入区 ---- */
 .input-area {
+  box-sizing: border-box;
+  position: absolute;
+  inset: auto 0 0;
   padding: 14px 32px 18px;
-  border-top: 1px solid var(--line);
-  background: var(--surface);
   width: 100%;
-  max-width: 924px;  /* 与消息列（860+2×32 padding）对齐居中 */
+  max-width: 924px;
   margin: 0 auto;
-  flex-shrink: 0;    /* 输入区固定高度不被消息区挤压（bug 反馈 6） */
-  overflow: visible;
+  z-index: 1;
+  pointer-events: none;
 }
 .input-bar {
+  box-sizing: border-box;
+  pointer-events: auto;
   display: flex;
   gap: 12px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 12px;
+  box-shadow: 0 6px 20px rgba(23, 38, 43, 0.12);
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .input-bar:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow: 0 0 0 3px var(--accent-soft), 0 6px 20px rgba(23, 38, 43, 0.12);
 }
 .composer-text {
   flex: 1;
@@ -572,4 +551,25 @@ html, body {
 .btn-send:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+@media (max-width: 800px) {
+  .app-layout { grid-template-columns: 180px minmax(0, 1fr); }
+  .chat-transcript { padding: 16px 16px calc(16px + var(--composer-height, 0px)); }
+  .input-area { padding: 10px 16px 12px; }
+  .input-bar { gap: 8px; padding: 8px; }
+  .img-stack { width: 76px; }
+  .img-empty { width: 64px; }
+}
+
+@media (max-width: 560px) {
+  .app-layout { grid-template-columns: 120px minmax(0, 1fr); }
+  .app-header { padding: 0 10px; }
+  .brand small { display: none; }
+  .chat-transcript { padding: 10px 10px calc(10px + var(--composer-height, 0px)); }
+  .input-area { padding: 8px; }
+  .input-bar { gap: 6px; padding: 6px; }
+  .img-stack { width: 44px; }
+  .img-empty { width: 38px; }
+  .bubble, .bubble-error, .result-card { max-width: 100%; }
 }

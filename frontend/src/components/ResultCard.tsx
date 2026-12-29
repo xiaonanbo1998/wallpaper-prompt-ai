@@ -1,5 +1,5 @@
 import { CopyOutlined } from '@ant-design/icons'
-import { message } from 'antd'
+import { message, Tooltip } from 'antd'
 
 export interface ResultTag {
   key: string
@@ -32,7 +32,7 @@ export default function ResultCard({
       {tags.length > 0 && (
         <div className="rc-tags">
           {tags.map((t) => (
-            <span key={t.key} className={`tag${t.key === 'ar' || t.key === 'res' ? ' key' : ''}`}>
+            <span key={t.key} className="tag">
               {t.label}
             </span>
           ))}
@@ -40,10 +40,11 @@ export default function ResultCard({
       )}
       {/* DeepSeek 式：操作按钮放气泡底部（bug 反馈 2） */}
       <div className="rc-foot">
-        <button type="button" className="rc-copy" onClick={copy}>
-          <CopyOutlined />
-          <span>复制</span>
-        </button>
+        <Tooltip title="复制" trigger={['hover', 'focus']}>
+          <button type="button" className="message-action" aria-label="复制" onClick={copy}>
+            <CopyOutlined />
+          </button>
+        </Tooltip>
       </div>
     </div>
   )

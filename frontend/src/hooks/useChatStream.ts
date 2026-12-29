@@ -44,24 +44,29 @@ const appendDelta = (text: string, tags: { key: string; label: string }[]) => {
 }
 
 // 错误消息打字机：整条 error 以流式节奏出现（bug 反馈：错误提示也要流式输出）
-const appendErrorStreaming = (text: string) => {
-  append({ role: 'error', text: '', streaming: true })
+const appendErrorStreaming = (text: string, guarded: () => boolean) => {
+  const error: ChatMessage = { role: 'error', text: '', streaming: true }
+  append(error)
+  let currentError = error
   let i = 0
   const tick = () => {
+    if (!guarded()) return
     // 每 tick 输出 2 个字符，约 30ms 一跳；期间会话切换由 guarded 消息丢弃逻辑兜底
     i = Math.min(i + 2, text.length)
     useConversationStore.setState((s) => {
       const last = s.messages[s.messages.length - 1]
-      if (!last || last.role !== 'error' || !last.streaming) return s // 已被会话切换覆盖
+      if (last !== currentError || !last.streaming) return s
       const updated = { ...last, text: text.slice(0, i) }
+      currentError = updated
       return { messages: [...s.messages.slice(0, -1), updated] }
     })
     if (i < text.length) setTimeout(tick, 30)
     else
       useConversationStore.setState((s) => {
         const last = s.messages[s.messages.length - 1]
-        if (last && last.role === 'error' && last.streaming) {
-          return { messages: [...s.messages.slice(0, -1), { ...last, streaming: false }] }
+        if (last === currentError && last.streaming) {
+          currentError = { ...last, streaming: false }
+          return { messages: [...s.messages.slice(0, -1), currentError] }
         }
         return s
       })
@@ -108,6 +113,7 @@ export function useChatStream(
   const sendMessage = useCallback(
     async (text: string, images: UploadedImage[] = []) => {
       const convId = useConversationStore.getState().currentId
+      const conversation = { id: convId }
       // 竞态守卫快照：流式期间若发生会话切换（currentId 变化或重新拉取会话使 fetchSeq 递增），
       // 迟到的 final/error/网络错误不再 append 到已切换的会话
       const seq = useConversationStore.getState().fetchSeq
@@ -139,20 +145,23 @@ export function useChatStream(
           const blocks = buf.split(/\r?\n\r?\n/)
           buf = blocks.pop() ?? ''
           for (const block of blocks) {
-            handleBlock(block, lastConfig.current, convId, seq, onFinal, setStage, onConversationId)
+            handleBlock(block, lastConfig.current, conversation, seq, onFinal, setStage, onConversationId)
           }
         }
         const leftover = buf
           .split(/\r?\n\r?\n/)
           .find((b) => b.includes('event: ') && b.includes('data: '))
         if (leftover) {
-          handleBlock(leftover, lastConfig.current, convId, seq, onFinal, setStage, onConversationId)
+          handleBlock(leftover, lastConfig.current, conversation, seq, onFinal, setStage, onConversationId)
         }
       } catch (e) {
         // 与 SSE error/final 事件同一守卫：流式期间切换会话后，网络错误不应串进新会话
         const s = useConversationStore.getState()
-        if (s.currentId === convId && s.fetchSeq === seq) {
-          appendErrorStreaming(`网络错误：${e}`)
+        if (s.currentId === conversation.id && s.fetchSeq === seq) {
+          appendErrorStreaming(`网络错误：${e}`, () => {
+            const current = useConversationStore.getState()
+            return current.currentId === conversation.id && current.fetchSeq === seq
+          })
         }
       } finally {
         setStreaming(false)
@@ -166,7 +175,10 @@ export function useChatStream(
   // （由错误气泡前一条 user 消息重建），保证历史里的错误也能重试
   const retry = useCallback(
     (fallback?: { text: string; images: UploadedImage[] }) => {
-      const input = lastInput ?? fallback
+      const input = fallback && lastInput?.text === fallback.text
+        && fallback.images.every((image, i) => lastInput.images[i]?.id === image.id)
+        && fallback.images.length === lastInput.images.length
+        ? lastInput : fallback ?? lastInput
       if (input) sendMessage(input.text, input.images)
     },
     [lastInput, sendMessage],
@@ -178,7 +190,7 @@ export function useChatStream(
 function handleBlock(
   block: string,
   tags: { key: string; label: string }[],
-  convId: number | null,
+  conversation: { id: number | null },
   seq: number,
   onFinal: (p: string) => void,
   setStage: (s: ChatStage | null) => void,
@@ -202,10 +214,15 @@ function handleBlock(
   // （后端已持久化到发起会话，切回时由 selectConversation 重拉自愈）
   const guarded = () => {
     const s = useConversationStore.getState()
-    return s.currentId === convId && s.fetchSeq === seq
+    return s.currentId === conversation.id && s.fetchSeq === seq
+  }
+  const bindConversation = (id?: number) => {
+    if (conversation.id !== null || typeof id !== 'number' || !guarded()) return
+    useConversationStore.getState().setCurrentFromFinal(id)
+    conversation.id = id
   }
   if (event === 'stage') {
-    setStage(payload.stage === 'parsing' || payload.stage === 'drafting' ? payload.stage : null)
+    if (guarded()) setStage(payload.stage === 'parsing' || payload.stage === 'drafting' ? payload.stage : null)
   } else if (event === 'delta') {
     if (payload.text && guarded()) appendDelta(payload.text, tags)
   } else if (event === 'final') {
@@ -221,19 +238,21 @@ function handleBlock(
           return { messages: [...s.messages, { role: 'assistant', text: prompt, tags }] }
         })
       }
-      onFinal(prompt)
+      if (guarded()) onFinal(prompt)
       // 新会话首轮（convId 为 null）才把流式返回的 id 设为当前会话，避免打断用户已切换的目标
-      if (convId === null && typeof payload.conversation_id === 'number') {
-        useConversationStore.getState().setCurrentFromFinal(payload.conversation_id)
-      }
+      bindConversation(payload.conversation_id)
       if (typeof payload.conversation_id === 'number') {
         useConversationStore.getState().loadConversations()
       }
       onConversationId?.(payload.conversation_id)
     }
   } else if (event === 'error') {
+    bindConversation(payload.conversation_id)
     if (guarded()) {
-      appendErrorStreaming(`生成失败：${payload.message ?? '未知错误'}`)
+      appendErrorStreaming(`生成失败：${payload.message ?? '未知错误'}`, guarded)
+    }
+    if (typeof payload.conversation_id === 'number') {
+      useConversationStore.getState().loadConversations()
     }
   }
 }

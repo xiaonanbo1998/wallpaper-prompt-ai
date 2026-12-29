@@ -45,6 +45,7 @@ export default function App() {
           <Button
             type="text"
             icon={<SettingOutlined />}
+            aria-label="设置"
             onClick={() => setConfigOpen(true)}
             style={{ color: 'var(--muted)' }}
           />

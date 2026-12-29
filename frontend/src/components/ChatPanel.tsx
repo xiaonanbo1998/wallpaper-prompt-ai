@@ -1,6 +1,6 @@
 import { CopyOutlined, EditOutlined, LoadingOutlined, ReloadOutlined, SendOutlined } from '@ant-design/icons'
 import { message, Tooltip } from 'antd'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import ResultCard from './ResultCard'
 import ImageStack, { type StagedImage } from './ImageStack'
@@ -17,14 +17,53 @@ export default function ChatPanel() {
   const [staged, setStaged] = useState<StagedImage[]>([])
   const messages = useConversationStore((s) => s.messages)
   const loading = useConversationStore((s) => s.loading)
+  const currentId = useConversationStore((s) => s.currentId)
   const { streaming, stage, sendMessage, retry } = useChatStream(() =>
     message.success('提示词已生成'),
   )
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const messagesRef = useRef<HTMLDivElement>(null)
+  const composerRef = useRef<HTMLDivElement>(null)
+  const followRef = useRef(true)
+  const [retryingIndex, setRetryingIndex] = useState<number | null>(null)
   const uploadingRef = useRef(false)
   // 上传期间被用户删除的图的 objectUrl：这些图不再参与本次发送
   const removedUrlsRef = useRef<Set<string>>(new Set())
 
+  useLayoutEffect(() => {
+    if (currentId !== null) followRef.current = true
+  }, [currentId])
+
+  const followLatest = useCallback(() => {
+    const list = messagesRef.current
+    if (list && followRef.current && list.scrollHeight > list.clientHeight) {
+      list.scrollTo?.({ top: list.scrollHeight })
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    const list = messagesRef.current
+    const composer = composerRef.current
+    if (!list || !composer) return
+    const reserveComposerSpace = () => {
+      list.style.setProperty('--composer-height', `${composer.offsetHeight}px`)
+      followLatest()
+    }
+    reserveComposerSpace()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(reserveComposerSpace)
+    observer.observe(composer)
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [followLatest])
+
+  useLayoutEffect(() => {
+    followLatest()
+  }, [messages, streaming, loading, followLatest])
+
+  useEffect(() => {
+    if (!streaming) setRetryingIndex(null)
+  }, [streaming])
 
   const addFiles = useCallback((files: File[]) => {
     const allowed = files.filter((f) => ALLOWED_TYPES.includes(f.type))
@@ -146,6 +185,7 @@ export default function ChatPanel() {
       message.warning('已切换会话，本次发送已取消')
       return
     }
+    followRef.current = true
     await sendMessage(text, uploaded)
     setText('')
   }
@@ -165,87 +205,96 @@ export default function ChatPanel() {
 
   return (
     <div className="chat-area">
-      <div className="chat-messages">
-        {messages.map((m, i) => (
-          <div key={i} className={`msg ${m.role === 'user' ? 'user' : 'assistant'}`}>
-            <div className="who">{m.role === 'user' ? '我' : '助手'}</div>
-            {m.role === 'user' ? (
-              <div className="user-msg-wrap">
-                <div className="bubble">{m.text}</div>
-                {m.tags && m.tags.length > 0 && (
-                  <div className="rc-tags" style={{ justifyContent: 'flex-end', paddingTop: 6 }}>
-                    {m.tags.map((t) => (
-                      <span key={t.key} className={`tag${t.key === 'ar' || t.key === 'res' ? ' key' : ''}`}>
-                        {t.label}
-                      </span>
-                    ))}
+      <div className="chat-messages" ref={messagesRef} onScroll={(e) => {
+        const list = e.currentTarget
+        followRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < 64
+      }}>
+        <div className="chat-transcript">
+          {messages.map((m, i) => (
+            <div key={i} className={`msg ${m.role === 'user' ? 'user' : 'assistant'}`}>
+              <div className="who">{m.role === 'user' ? '我' : '助手'}</div>
+              {m.role === 'user' ? (
+                <div className="user-msg-wrap">
+                  <div className="bubble">{m.text}</div>
+                  {m.tags && m.tags.length > 0 && (
+                    <div className="rc-tags" style={{ justifyContent: 'flex-end', paddingTop: 6 }}>
+                      {m.tags.map((t) => (
+                        <span key={t.key} className="tag">
+                          {t.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {m.images && m.images.length > 0 && (
+                    <div className="thumb-row">
+                      {m.images.map((url) => (
+                        <div key={url} className="thumb">
+                          <img src={url} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 8 }} />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {/* DeepSeek 式 hover 操作：复制/编辑，出现在气泡下方；Tooltip 即时提示（bug 反馈 5） */}
+                  <div className="user-msg-actions">
+                    <Tooltip title="复制" trigger={['hover', 'focus']}>
+                      <button type="button" className="message-action" aria-label="复制" onClick={() => copyUserMessage(m)}>
+                        <CopyOutlined />
+                      </button>
+                    </Tooltip>
+                    <Tooltip title="编辑" trigger={['hover', 'focus']}>
+                      <button type="button" className="message-action" aria-label="编辑" onClick={() => startEditUserMessage(m)}>
+                        <EditOutlined />
+                      </button>
+                    </Tooltip>
                   </div>
-                )}
-                {m.images && m.images.length > 0 && (
-                  <div className="thumb-row">
-                    {m.images.map((url) => (
-                      <div key={url} className="thumb">
-                        <img src={url} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 8 }} />
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {/* DeepSeek 式 hover 操作：复制/编辑，出现在气泡下方；Tooltip 即时提示（bug 反馈 5） */}
-                <div className="user-msg-actions">
-                  <Tooltip title="复制">
-                    <button type="button" aria-label="复制" onClick={() => copyUserMessage(m)}>
-                      <CopyOutlined />
-                    </button>
-                  </Tooltip>
-                  <Tooltip title="编辑">
-                    <button type="button" aria-label="编辑" onClick={() => startEditUserMessage(m)}>
-                      <EditOutlined />
+                </div>
+              ) : m.role === 'error' ? (
+                <div className="error-msg-wrap">
+                  <div className="bubble-error">{m.text}</div>
+                  {/* 重试按钮放在气泡外的底部（DeepSeek 风格）；空闲态用刷新图标，
+                      不再用 LoadingOutlined——失败未重试时看着像仍在加载（bug 反馈 1）；
+                      刷新后 lastInput 为空，用错误气泡前一条 user 消息重建重试输入 */}
+                  <Tooltip title="重试" trigger={['hover', 'focus']}>
+                    <button
+                      type="button"
+                      className="message-action retry-below"
+                      aria-label="重试"
+                      onClick={() => {
+                        setRetryingIndex(i)
+                        followRef.current = true
+                        // 从错误气泡前一条 user 消息重建重试输入（图片 id 从 /api/uploads/{id} URL 还原）
+                        const prevUser = [...messages.slice(0, i)].reverse().find((x) => x.role === 'user')
+                        retry(prevUser
+                          ? {
+                              text: prevUser.text,
+                              images: (prevUser.images ?? []).map((url) => ({
+                                id: url.split('/').pop() ?? '',
+                                description: '',
+                              })),
+                            }
+                          : undefined)
+                      }}
+                      disabled={streaming}
+                    >
+                      <ReloadOutlined spin={streaming && retryingIndex === i} />
                     </button>
                   </Tooltip>
                 </div>
-              </div>
-            ) : m.role === 'error' ? (
-              <div className="error-msg-wrap">
-                <div className="bubble-error">{m.text}</div>
-                {/* 重试按钮放在气泡外的底部（DeepSeek 风格）；空闲态用刷新图标，
-                    不再用 LoadingOutlined——失败未重试时看着像仍在加载（bug 反馈 1）；
-                    刷新后 lastInput 为空，用错误气泡前一条 user 消息重建重试输入 */}
-                <button
-                  type="button"
-                  className="retry-below"
-                  onClick={() => {
-                    // 从错误气泡前一条 user 消息重建重试输入（图片 id 从 /api/uploads/{id} URL 还原）
-                    const prevUser = [...messages.slice(0, i)].reverse().find((x) => x.role === 'user')
-                    retry(prevUser
-                      ? {
-                          text: prevUser.text,
-                          images: (prevUser.images ?? []).map((url) => ({
-                            id: url.split('/').pop() ?? '',
-                            description: '',
-                          })),
-                        }
-                      : undefined)
-                  }}
-                  disabled={streaming}
-                >
-                  <ReloadOutlined spin={streaming} />
-                  <span>重试</span>
-                </button>
-              </div>
-            ) : (
-              <ResultCard prompt={m.text} tags={m.tags ?? []} />
-            )}
-          </div>
-        ))}
-        {loading && <div className="streaming-hint">加载会话中…</div>}
-        {streaming && (
-          <div className="streaming-hint">
-            <span className="pulse" />
-            {stage === 'parsing' ? '解析需求中…' : '生成中…'}
-          </div>
-        )}
+              ) : (
+                <ResultCard prompt={m.text} tags={m.tags ?? []} />
+              )}
+            </div>
+          ))}
+          {loading && <div className="streaming-hint">加载会话中…</div>}
+          {streaming && (
+            <div className="streaming-hint">
+              <span className="pulse" />
+              {stage === 'parsing' ? '解析需求中…' : '生成中…'}
+            </div>
+          )}
+        </div>
       </div>
-      <div className="input-area">
+      <div className="input-area" ref={composerRef}>
         <div className="input-bar">
           <ImageStack
             images={staged}
@@ -281,6 +330,7 @@ export default function ChatPanel() {
               <button
                 type="button"
                 className="btn-send"
+                aria-label="发送"
                 disabled={streaming || (!text.trim() && staged.every((s) => s.status !== 'ready'))}
                 onClick={send}
                 style={{ marginLeft: 'auto', borderRadius: '50%', width: 40, height: 40 }}

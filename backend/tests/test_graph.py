@@ -1,5 +1,6 @@
 from typing import ClassVar
 
+import pytest
 from langchain_core.language_models import FakeListChatModel
 from langchain_core.messages import AIMessageChunk
 
@@ -34,6 +35,27 @@ def test_graph_happy_path():
     assert result["prompt"]
     assert "风格：赛博朋克" in result["prompt"]  # kling 格式
     assert result["issues"] == []
+
+
+@pytest.mark.parametrize("target", list(TargetModel))
+def test_dialogue_guides_the_model_without_being_appended_to_the_prompt(target):
+    dialogue = "生成一张清凉的西瓜手机壁纸"
+
+    class RecordingLLM(FakeListChatModel):
+        def stream(self, messages):
+            assert f"用户对话：{dialogue}" in messages[-1].content
+            yield _chunk("冰块上的西瓜切片")
+
+    result = build_graph(llm=RecordingLLM(responses=["unused"])).invoke({
+        "image_config": ImageConfig(extra="自然光").model_dump(),
+        "preset_config": {"extra": "留白"},
+        "dialogue": dialogue,
+        "image_description": "背景是木桌",
+        "target_model": target.value,
+    })
+    assert dialogue not in result["prompt"]
+    for detail in ("冰块上的西瓜切片", "自然光", "留白", "背景是木桌"):
+        assert detail in result["prompt"]
 
 
 def test_critique_flags_empty_scene_only():

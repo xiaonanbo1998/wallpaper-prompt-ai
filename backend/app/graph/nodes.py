@@ -15,7 +15,7 @@ class PromptDraft(BaseModel):
 SYSTEM_DRAFT = (
     "你是壁纸提示词撰写专家。根据参数配置、用户对话与参考图描述，"
     "撰写一段富有画面感的场景描述（scene_description），150字以内，"
-    "不包含风格/色调/质感等参数复述（参数会另行拼接），不包含任何文字内容。"
+    "不包含风格/色调/质感等参数复述（参数会另行拼接），不照抄用户指令，不包含任何文字内容。"
 )
 
 
@@ -25,11 +25,8 @@ def _as_config(d: dict) -> ImageConfig:
 
 def parse_config(state: ChatState) -> dict:
     preset = ImageConfig(**(state.get("preset_config") or {})) if state.get("preset_config") else None
-    # 对话源：aspect_ratio/resolution 用 "" 表示"未设置"，
-    # 避免架构默认值(16:9/1080p)假借"对话指令"覆盖表单
-    dialogue_src = ImageConfig(aspect_ratio="", resolution="",
-                               extra=state.get("dialogue", ""))
-    merged = merge_config(preset, _as_config(state.get("image_config")), dialogue_src)
+    # 用户对话单独交给模型理解，不作为格式化器会原样输出的 extra。
+    merged = merge_config(preset, _as_config(state.get("image_config")), None)
     desc = state.get("image_description") or ""
     if desc:
         merged.extra = f"{merged.extra}；参考图：{desc}" if merged.extra else f"参考图：{desc}"

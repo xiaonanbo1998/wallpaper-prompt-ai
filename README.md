@@ -61,7 +61,8 @@ cd frontend && npm run dev
 - **预设模板**：内置预设一键套用，用户模板可保存 / 管理（与内置预设分离）
 - **对话生成**：对话框流式生成提示词，目标模型三选一（可灵 / 即梦 / GPT 等）输出不同格式；优先级：对话 > 表单 > 预设
 - **图片参考分析**：上传照片（点击 / 粘贴 / 拖拽）→ AI 理解分析 → 参数建议卡，用户确认后回填
-- **多模型切换**：OpenAI / DeepSeek / DashScope / 火山引擎（豆包）/ 火山引擎 Coding Plan 可切换；vision 请求自动路由到支持视觉的模型
+- **多模型切换**：OpenAI / DeepSeek / DashScope / 火山引擎（豆包）/ 火山引擎 Coding Plan 可切换；未手动选择时优先使用目标模型默认项，未配置则自动选择已配置的模型；vision 请求自动路由到支持视觉的模型
+- **失败重试**：失败轮会保留在原会话中，重试继续使用该会话；右侧会话区独立滚动，输入框悬浮在底部，不遮挡滚动到底的消息
 - **生成历史**：历史记录列表，支持删除
 - **图片临时存储**：uploads 7 天 TTL，磁盘总量 3GB 上限，超出时最旧优先清理
 
@@ -69,5 +70,6 @@ cd frontend && npm run dev
 
 ```bash
 cd backend && uv run pytest tests/ -v
+cd frontend && npm test
 cd frontend && npm run build
 ```

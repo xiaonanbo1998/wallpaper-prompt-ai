@@ -386,3 +386,76 @@ def test_chat_purposes_padded(monkeypatch):
     from app.api.chat import _normalize_purposes
     assert _normalize_purposes(["basis"], 3) == ["basis", "analyze", "analyze"]
     assert _normalize_purposes([], 2) == ["analyze", "analyze"]
+
+
+def test_failed_first_turn_reports_its_conversation_for_retry(monkeypatch, tmp_path):
+    from sqlalchemy.pool import StaticPool
+    from sqlmodel import SQLModel, Session, create_engine, select
+
+    from app.api import chat as chat_mod
+    from app.storage import db as db_mod
+    from app.storage.models import ConversationRecord, MessageRecord
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False},
+                           poolclass=StaticPool)
+    SQLModel.metadata.create_all(engine)
+    monkeypatch.setattr(db_mod, "get_engine", lambda: engine)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setattr(chat_mod, "get_llm", lambda name: None)
+
+    def boom(**kwargs):
+        raise RuntimeError("api down")
+
+    monkeypatch.setattr(chat_mod, "build_graph", boom)
+    client = TestClient(app)
+    body = {"image_config": {}, "dialogue": "蓝莓壁纸", "target_model": "gpt"}
+    events = parse_sse(client.post("/api/chat", json=body).text)
+    error = next(data for event, data in events if event == "error")
+    cid = error["conversation_id"]
+    assert isinstance(cid, int)
+    with Session(engine) as session:
+        assert session.get(ConversationRecord, cid) is not None
+
+    retry = parse_sse(client.post("/api/chat", json={**body, "conversation_id": cid}).text)
+    assert next(data for event, data in retry if event == "error")["conversation_id"] == cid
+    with Session(engine) as session:
+        assert len(list(session.exec(select(ConversationRecord)))) == 1
+        messages = list(session.exec(select(MessageRecord).order_by(MessageRecord.id)))
+        assert [m.role for m in messages] == ["user", "error", "user", "error"]
+
+
+def test_chat_automatically_uses_an_available_model(monkeypatch, tmp_path):
+    from sqlalchemy.pool import StaticPool
+    from sqlmodel import SQLModel, create_engine
+
+    from app.api import chat as chat_mod
+    from app.storage import db as db_mod
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False},
+                           poolclass=StaticPool)
+    SQLModel.metadata.create_all(engine)
+    monkeypatch.setattr(db_mod, "get_engine", lambda: engine)
+    monkeypatch.setattr(chat_mod, "model_available",
+                        lambda info: info.name == "deepseek-chat")
+    seen = []
+    monkeypatch.setattr(chat_mod, "get_llm", lambda name: seen.append(name))
+
+    class FakeGraph:
+        async def astream(self, state, **kwargs):
+            yield ("values", {"prompt": "ok", "image_config": state["image_config"]})
+
+    monkeypatch.setattr(chat_mod, "build_graph", lambda llm: FakeGraph())
+    client = TestClient(app)
+    response = client.post("/api/chat", json={
+        "image_config": {}, "dialogue": "蓝莓壁纸", "target_model": "gpt",
+    })
+    final = next(data for event, data in parse_sse(response.text) if event == "final")
+    assert seen == ["deepseek-chat"]
+    assert final["llm_used"] == "deepseek-chat"
+
+    response = client.post("/api/chat", json={
+        "image_config": {}, "dialogue": "蓝莓壁纸", "target_model": "gpt",
+        "llm_name": "gpt-4o",
+    })
+    error = next(data for event, data in parse_sse(response.text) if event == "error")
+    assert "gpt-4o 缺少 API key" in error["message"]
