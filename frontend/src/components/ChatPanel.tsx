@@ -1,4 +1,4 @@
-import { Button, message } from 'antd'
+import { message } from 'antd'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import ResultCard from './ResultCard'
@@ -6,7 +6,6 @@ import ImageStack, { type StagedImage } from './ImageStack'
 import ConfigToolbar from './ConfigToolbar'
 import { useChatStream, type UploadedImage } from '../hooks/useChatStream'
 import { useConversationStore } from '../stores/conversationStore'
-import { useConfigStore } from '../stores/configStore'
 import { uploadImage, UploadError } from '../api/uploads'
 
 const MAX_IMAGES = 3
@@ -17,8 +16,6 @@ export default function ChatPanel() {
   const [staged, setStaged] = useState<StagedImage[]>([])
   const messages = useConversationStore((s) => s.messages)
   const loading = useConversationStore((s) => s.loading)
-  const pendingDraftText = useConfigStore((s) => s.pendingDraftText)
-  const takeDraftText = useConfigStore((s) => s.takeDraftText)
   const { streaming, stage, sendMessage, retry } = useChatStream(() =>
     message.success('提示词已生成'),
   )
@@ -27,15 +24,6 @@ export default function ChatPanel() {
   // 上传期间被用户删除的图的 objectUrl：这些图不再参与本次发送
   const removedUrlsRef = useRef<Set<string>>(new Set())
 
-  // 模板/预设套用后，配置摘要填入输入框（保留现有行为）
-  useEffect(() => {
-    if (pendingDraftText === null) return
-    setText((cur) => {
-      const prefix = takeDraftText() ?? ''
-      const stripped = cur.replace(/^按以下配置生成：.*?(?=（|$)/s, '').trimStart()
-      return stripped ? `${prefix}\n${stripped}` : prefix
-    })
-  }, [pendingDraftText, takeDraftText])
 
   const addFiles = useCallback((files: File[]) => {
     const allowed = files.filter((f) => ALLOWED_TYPES.includes(f.type))
@@ -170,6 +158,15 @@ export default function ChatPanel() {
             {m.role === 'user' ? (
               <div>
                 <div className="bubble">{m.text}</div>
+                {m.tags && m.tags.length > 0 && (
+                  <div className="rc-tags" style={{ justifyContent: 'flex-end', paddingTop: 6 }}>
+                    {m.tags.map((t) => (
+                      <span key={t.key} className={`tag${t.key === 'ar' || t.key === 'res' ? ' key' : ''}`}>
+                        {t.label}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {m.images && m.images.length > 0 && (
                   <div className="thumb-row">
                     {m.images.map((url) => (
@@ -182,8 +179,8 @@ export default function ChatPanel() {
               </div>
             ) : m.role === 'error' ? (
               <div className="bubble-error">
-                {m.text}
-                <Button size="small" onClick={retry}>重试</Button>
+                <span style={{ display: 'block', marginBottom: m.text ? 8 : 0 }}>{m.text}</span>
+                <button type="button" className="retry-inline" onClick={retry}>重试</button>
               </div>
             ) : (
               <ResultCard prompt={m.text} tags={m.tags ?? []} />

@@ -30,6 +30,8 @@ def _msg_dto(m: MessageRecord) -> dict:
     return {"id": m.id, "role": m.role, "text": m.text,
             "image_ids": json.loads(m.image_ids_json),
             "purposes": json.loads(m.image_purposes_json),
+            # 发送时刻参数快照（user 消息），历史消息据此还原配置 tags
+            "image_config": json.loads(m.image_config_json) if m.image_config_json else {},
             "created_at": m.created_at.isoformat()}
 
 

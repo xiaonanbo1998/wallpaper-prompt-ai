@@ -11,7 +11,7 @@ export interface ChatMessage {
   images?: string[] // /api/uploads/{id} URL
   purposes?: string[]
   tags?: { key: string; label: string }[]
-  streaming?: boolean // 流式中的助手占位消息（final 到达后转正）
+  streaming?: boolean // 流式中的助手占位消息（final 到达后转正）| error 打字机进行中
 }
 
 export type ChatStage = 'parsing' | 'drafting'
@@ -41,6 +41,32 @@ const appendDelta = (text: string, tags: { key: string; label: string }[]) => {
     }
     return { messages: [...s.messages, { role: 'assistant', text, tags, streaming: true } as ChatMessage] }
   })
+}
+
+// 错误消息打字机：整条 error 以流式节奏出现（bug 反馈：错误提示也要流式输出）
+const appendErrorStreaming = (text: string) => {
+  append({ role: 'error', text: '', streaming: true })
+  let i = 0
+  const tick = () => {
+    // 每 tick 输出 2 个字符，约 30ms 一跳；期间会话切换由 guarded 消息丢弃逻辑兜底
+    i = Math.min(i + 2, text.length)
+    useConversationStore.setState((s) => {
+      const last = s.messages[s.messages.length - 1]
+      if (!last || last.role !== 'error' || !last.streaming) return s // 已被会话切换覆盖
+      const updated = { ...last, text: text.slice(0, i) }
+      return { messages: [...s.messages.slice(0, -1), updated] }
+    })
+    if (i < text.length) setTimeout(tick, 30)
+    else
+      useConversationStore.setState((s) => {
+        const last = s.messages[s.messages.length - 1]
+        if (last && last.role === 'error' && last.streaming) {
+          return { messages: [...s.messages.slice(0, -1), { ...last, streaming: false }] }
+        }
+        return s
+      })
+  }
+  tick()
 }
 
 function buildBody(text: string, images: UploadedImage[], conversationId: number | null) {
@@ -91,6 +117,7 @@ export function useChatStream(
         role: 'user',
         text,
         images: images.map((i) => `${API_BASE}/uploads/${i.id}`),
+        tags: lastConfig.current, // 发送时刻参数快照：气泡下方的配置 chips
       })
       setStreaming(true)
       setStage(null)
@@ -125,7 +152,7 @@ export function useChatStream(
         // 与 SSE error/final 事件同一守卫：流式期间切换会话后，网络错误不应串进新会话
         const s = useConversationStore.getState()
         if (s.currentId === convId && s.fetchSeq === seq) {
-          append({ role: 'error', text: `网络错误：${e}` })
+          appendErrorStreaming(`网络错误：${e}`)
         }
       } finally {
         setStreaming(false)
@@ -200,7 +227,7 @@ function handleBlock(
     }
   } else if (event === 'error') {
     if (guarded()) {
-      append({ role: 'error', text: `生成失败：${payload.message ?? '未知错误'}` })
+      appendErrorStreaming(`生成失败：${payload.message ?? '未知错误'}`)
     }
   }
 }

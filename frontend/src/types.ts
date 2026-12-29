@@ -25,6 +25,7 @@ export interface MessageDTO {
   text: string
   image_ids: string[]
   purposes: string[]
+  image_config?: Partial<Record<string, string>> // 发送时刻参数快照（旧记录无此字段）
   created_at: string
 }
 

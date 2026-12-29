@@ -43,15 +43,27 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
       const detail = await getConversation(id)
       // 过期回填丢弃：GET 期间用户已切走（fetchSeq 被更新的 selectConversation 递增）
       if (seq !== get().fetchSeq) return
-      // MessageDTO → 渲染模型：无 error 角色、无 tags（历史消息不带发送时刻参数快照）
-      const messages: ChatMessage[] = detail.messages.map((m) => ({
-        role: m.role,
-        text: m.text,
-        ...(m.image_ids.length > 0
-          ? { images: m.image_ids.map((img) => `/api/uploads/${img}`) }
-          : {}),
-        ...(m.purposes.length > 0 ? { purposes: m.purposes } : {}),
-      }))
+      // MessageDTO → 渲染模型：error 角色不会出现在历史里；
+      // user 消息带发送时刻 image_config 快照 → 还原配置 tags（气泡/结果卡片）
+      const messages: ChatMessage[] = detail.messages.map((m) => {
+        const cfg = m.image_config ?? {}
+        const tags = [
+          cfg.aspect_ratio && { key: 'ar', label: cfg.aspect_ratio },
+          cfg.resolution && { key: 'res', label: cfg.resolution },
+          cfg.style && { key: 'style', label: cfg.style },
+          cfg.color_tone && { key: 'tone', label: cfg.color_tone },
+          cfg.texture && { key: 'tex', label: cfg.texture },
+        ].filter(Boolean) as { key: string; label: string }[]
+        return {
+          role: m.role,
+          text: m.text,
+          ...(m.image_ids.length > 0
+            ? { images: m.image_ids.map((img) => `/api/uploads/${img}`) }
+            : {}),
+          ...(m.purposes.length > 0 ? { purposes: m.purposes } : {}),
+          ...(tags.length > 0 ? { tags } : {}),
+        }
+      })
       set({ messages })
     } catch {
       if (seq !== get().fetchSeq) return

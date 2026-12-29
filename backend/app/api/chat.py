@@ -80,6 +80,7 @@ def _normalize_purposes(purposes: list[str], n_images: int) -> list[str]:
 
 def _persist_turn(session, conv_id: int | None, user_text: str,
                   image_ids: list[str], purposes: list[str],
+                  image_config_json: str,
                   assistant_text: str) -> int | None:
     """一轮生成成功后落库：无会话则建（title=用户文本截断20字），写两轮消息并 touch。
     失败只 warn 不抛——SSE final 已发出，持久化失败不应影响前端展示。"""
@@ -91,7 +92,8 @@ def _persist_turn(session, conv_id: int | None, user_text: str,
             conv_id = conv.id
         repo.add_message(MessageRecord(
             conversation_id=conv_id, role="user", text=user_text,
-            image_ids_json=json.dumps(image_ids), image_purposes_json=json.dumps(purposes)))
+            image_ids_json=json.dumps(image_ids), image_purposes_json=json.dumps(purposes),
+            image_config_json=image_config_json))
         repo.add_message(MessageRecord(
             conversation_id=conv_id, role="assistant", text=assistant_text))
         repo.touch(conv_id)
@@ -148,6 +150,7 @@ async def chat(req: ChatRequest, session: Session = Depends(get_session)):
                                  image_ids=req.image_ids,
                                  purposes=_normalize_purposes(req.image_purposes,
                                                               len(req.image_ids)),
+                                 image_config_json=req.image_config.model_dump_json(),
                                  assistant_text=result.get("prompt", ""))
         yield _sse("final", {
             "prompt": result.get("prompt", ""),

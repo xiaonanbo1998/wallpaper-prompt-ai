@@ -341,6 +341,11 @@ def test_chat_persists_conversation(monkeypatch, tmp_path):
                            .order_by(MessageRecord.id)))
         assert [m.role for m in msgs] == ["user", "assistant", "user", "assistant"]
         assert msgs[0].image_purposes_json == '["analyze"]'
+        # user 消息持久化发送时刻参数快照（前端历史还原配置 tags 用）
+        import json as _json
+        cfg = _json.loads(msgs[0].image_config_json)
+        assert cfg["aspect_ratio"] == "16:9"
+        assert cfg["resolution"] == "4K"
 
 
 def test_chat_purposes_padded(monkeypatch):

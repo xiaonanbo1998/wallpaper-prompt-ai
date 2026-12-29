@@ -19,10 +19,17 @@
 }
 
 /* preflight 已禁用，清掉浏览器默认外边距以便全屏布局 */
-body {
+html, body {
   margin: 0;
+  height: 100%;
+  overflow: hidden; /* 布局内部自行滚动，页面级不出现滚动条 */
   background: var(--bg);
   color: var(--ink);
+}
+#root {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
 /* ---- 顶栏 ---- */
@@ -87,6 +94,9 @@ body {
   flex: 1;
   overflow-y: auto;
   padding: 24px 32px;
+  width: 100%;
+  max-width: 900px;  /* 大屏下消息列限宽居中，避免右侧大片空白 */
+  margin: 0 auto;
 }
 .msg {
   margin-bottom: 18px;
@@ -124,6 +134,21 @@ body {
   max-width: 72%;
   text-align: left;
 }
+.retry-inline {
+  padding: 3px 14px;
+  border: 1px solid rgba(176, 48, 48, 0.45);
+  border-radius: 12px;
+  background: transparent;
+  color: #b03030;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.retry-inline:hover {
+  background: rgba(176, 48, 48, 0.08);
+  border-color: #b03030;
+}
+
 .thumb-row {
   display: flex;
   gap: 8px;
@@ -212,6 +237,9 @@ body {
   padding: 14px 32px 18px;
   border-top: 1px solid var(--line);
   background: var(--surface);
+  width: 100%;
+  max-width: 964px;  /* 与消息列（900+2×32 padding）对齐居中 */
+  margin: 0 auto;
 }
 .input-bar {
   display: flex;

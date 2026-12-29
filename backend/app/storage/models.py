@@ -57,4 +57,6 @@ class MessageRecord(SQLModel, table=True):
     text: str
     image_ids_json: str = "[]"
     image_purposes_json: str = "[]"
+    # 发送时刻的参数快照（user 消息），用于历史消息还原气泡/结果卡片上的配置 tags
+    image_config_json: str = "{}"
     created_at: datetime = Field(default_factory=utcnow)

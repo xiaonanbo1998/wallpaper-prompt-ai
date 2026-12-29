@@ -40,8 +40,8 @@ function Chip({ label, value, dim, compact, open: openProp, onOpenChange, childr
 }
 
 function RatioResolutionPopover() {
-  const { config, setField, queueDraftText } = useConfigStore()
-  const set = (k: 'aspect_ratio' | 'resolution', v: string) => { setField(k, v); queueDraftText() }
+  const { config, setField } = useConfigStore()
+  const set = (k: 'aspect_ratio' | 'resolution', v: string) => setField(k, v)
   return (
     <div style={{ width: 300 }}>
       <div className="cfg-label">画幅比例</div>
@@ -68,12 +68,12 @@ function RatioResolutionPopover() {
 function TextPopover({ field, label, options }: {
   field: 'style' | 'color_tone' | 'texture'; label: string; options: string[]
 }) {
-  const { config, setField, queueDraftText } = useConfigStore()
+  const { config, setField } = useConfigStore()
   return (
     <div style={{ width: 220 }}>
       <AutoComplete value={config[field]} style={{ width: '100%' }}
         placeholder={`${label}，选择或输入`}
-        onChange={(v) => { setField(field, v); queueDraftText() }}
+        onChange={(v) => setField(field, v)}
         options={options.map((s) => ({ value: s }))} />
     </div>
   )
@@ -124,15 +124,13 @@ function PresetList({ onApply }: { onApply: (p: PresetDTO) => void }) {
 }
 
 export default function ConfigToolbar({ compact }: { compact?: boolean }) {
-  const { config, targetModel, setTargetModel, applySuggestion, queueDraftText } = useConfigStore()
+  const { config, targetModel, setTargetModel, applySuggestion } = useConfigStore()
   const [presetOpen, setPresetOpen] = useState(false)
 
   const apply = (p: PresetDTO) => {
     applySuggestion({ aspect_ratio: p.aspect_ratio, resolution: p.resolution,
       style: p.style, color_tone: p.color_tone, texture: p.texture, extra: p.extra })
     if (['gpt', 'kling', 'jimeng'].includes(p.target_model)) setTargetModel(p.target_model as 'gpt' | 'kling' | 'jimeng')
-    // applySuggestion/setTargetModel 是异步 set，摘要生成放在下一拍以读到新值
-    setTimeout(() => queueDraftText(`预设「${p.name}」已应用`), 0)
     message.success(`已应用预设：${p.name}`)
     setPresetOpen(false)
   }

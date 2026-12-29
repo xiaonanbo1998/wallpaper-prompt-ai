@@ -24,6 +24,29 @@ def startup_cleanup():
     s = get_settings()
     s.uploads_dir.mkdir(parents=True, exist_ok=True)
     cleanup_uploads(s.uploads_dir, s.uploads_ttl_days, s.uploads_max_bytes)
+    _migrate_sqlite()
+
+
+def _migrate_sqlite() -> None:
+    """create_all 不改已有表：轻量补列（如 messages.image_config_json）。"""
+    import logging
+
+    from sqlalchemy import text
+    from sqlmodel import Session
+
+    from app.storage.db import get_engine
+    from app.storage.models import MessageRecord  # noqa: F401 确保 metadata 已注册
+
+    try:
+        with Session(get_engine()) as s:
+            cols = {r[1] for r in s.exec(text("PRAGMA table_info(messages)"))}
+            if "image_config_json" not in cols:
+                s.exec(text(
+                    "ALTER TABLE messages ADD COLUMN image_config_json VARCHAR "
+                    "DEFAULT '{}' NOT NULL"))
+                s.commit()
+    except Exception:  # noqa: BLE001 迁移失败不阻断启动，落库时报错更可见
+        logging.getLogger(__name__).warning("sqlite 轻量迁移失败", exc_info=True)
 
 
 @app.get("/health")
