@@ -1,9 +1,11 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useConfigStore, type ImageConfig } from '../stores/configStore'
 import { useConversationStore } from '../stores/conversationStore'
 import type { UploadedImage } from '../api/uploads'
 
 export type { UploadedImage }
+
+type ChatOptions = Pick<ReturnType<typeof useConfigStore.getState>, 'config' | 'targetModel' | 'llmName'>
 
 export interface ChatMessage {
   role: 'user' | 'assistant' | 'error'
@@ -11,6 +13,7 @@ export interface ChatMessage {
   images?: string[] // /api/uploads/{id} URL
   purposes?: string[]
   tags?: { key: string; label: string }[]
+  retryInput?: { images: UploadedImage[]; options: ChatOptions }
   streaming?: boolean // 流式中的助手占位消息（final 到达后转正）| error 打字机进行中
 }
 
@@ -74,8 +77,8 @@ const appendErrorStreaming = (text: string, guarded: () => boolean) => {
   tick()
 }
 
-function buildBody(text: string, images: UploadedImage[], conversationId: number | null) {
-  const { config, targetModel, llmName } = useConfigStore.getState()
+function buildBody(text: string, images: UploadedImage[], conversationId: number | null,
+  { config, targetModel, llmName }: ChatOptions) {
   const descs = images.filter((i) => i.description).map((i) => i.description).join('；')
   return {
     image_config: config,
@@ -104,26 +107,21 @@ export function useChatStream(
 ) {
   const [streaming, setStreaming] = useState(false)
   const [stage, setStage] = useState<ChatStage | null>(null)
-  const [lastInput, setLastInput] = useState<{ text: string; images: UploadedImage[] } | null>(
-    null,
-  )
-  // 发送时刻的参数快照，用于 assistant 结果卡片渲染 tags
-  const lastConfig = useRef<{ key: string; label: string }[]>([])
 
-  const sendMessage = useCallback(
-    async (text: string, images: UploadedImage[] = []) => {
+  const dispatch = useCallback(
+    async (text: string, images: UploadedImage[], options: ChatOptions) => {
       const convId = useConversationStore.getState().currentId
       const conversation = { id: convId }
       // 竞态守卫快照：流式期间若发生会话切换（currentId 变化或重新拉取会话使 fetchSeq 递增），
       // 迟到的 final/error/网络错误不再 append 到已切换的会话
       const seq = useConversationStore.getState().fetchSeq
-      lastConfig.current = tagsFromConfig(useConfigStore.getState().config)
-      setLastInput({ text, images })
+      const tags = tagsFromConfig(options.config)
       append({
         role: 'user',
         text,
         images: images.map((i) => `${API_BASE}/uploads/${i.id}`),
-        tags: lastConfig.current, // 发送时刻参数快照：气泡下方的配置 chips
+        tags,
+        retryInput: { images, options },
       })
       setStreaming(true)
       setStage(null)
@@ -131,7 +129,7 @@ export function useChatStream(
         const resp = await fetch(`${API_BASE}/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(buildBody(text, images, convId)),
+          body: JSON.stringify(buildBody(text, images, convId, options)),
         })
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
         if (!resp.body) throw new Error('无响应流')
@@ -145,14 +143,14 @@ export function useChatStream(
           const blocks = buf.split(/\r?\n\r?\n/)
           buf = blocks.pop() ?? ''
           for (const block of blocks) {
-            handleBlock(block, lastConfig.current, conversation, seq, onFinal, setStage, onConversationId)
+            handleBlock(block, tags, conversation, seq, onFinal, setStage, onConversationId)
           }
         }
         const leftover = buf
           .split(/\r?\n\r?\n/)
           .find((b) => b.includes('event: ') && b.includes('data: '))
         if (leftover) {
-          handleBlock(leftover, lastConfig.current, conversation, seq, onFinal, setStage, onConversationId)
+          handleBlock(leftover, tags, conversation, seq, onFinal, setStage, onConversationId)
         }
       } catch (e) {
         // 与 SSE error/final 事件同一守卫：流式期间切换会话后，网络错误不应串进新会话
@@ -171,18 +169,19 @@ export function useChatStream(
     [onFinal, onConversationId],
   )
 
-  // 重试：优先用本次会话内存里的 lastInput；刷新后为空则用 fallback
-  // （由错误气泡前一条 user 消息重建），保证历史里的错误也能重试
-  const retry = useCallback(
-    (fallback?: { text: string; images: UploadedImage[] }) => {
-      const input = fallback && lastInput?.text === fallback.text
-        && fallback.images.every((image, i) => lastInput.images[i]?.id === image.id)
-        && fallback.images.length === lastInput.images.length
-        ? lastInput : fallback ?? lastInput
-      if (input) sendMessage(input.text, input.images)
-    },
-    [lastInput, sendMessage],
-  )
+  const sendMessage = (text: string, images: UploadedImage[]) => {
+    const { config, targetModel, llmName, reset } = useConfigStore.getState()
+    reset()
+    return dispatch(text, images, { config, targetModel, llmName })
+  }
+
+  const retry = (original: ChatMessage) => {
+    const input = original.retryInput
+    if (input) return dispatch(original.text, input.images, input.options)
+    const { config, targetModel, llmName } = useConfigStore.getState()
+    const images = (original.images ?? []).map((url) => ({ id: url.split('/').pop() ?? '', description: '' }))
+    return dispatch(original.text, images, { config, targetModel, llmName })
+  }
 
   return { streaming, stage, sendMessage, retry }
 }

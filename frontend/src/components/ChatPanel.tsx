@@ -1,5 +1,5 @@
 import { CopyOutlined, EditOutlined, LoadingOutlined, ReloadOutlined, SendOutlined } from '@ant-design/icons'
-import { message, Tooltip } from 'antd'
+import { Image, message, Tooltip } from 'antd'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import ResultCard from './ResultCard'
@@ -11,6 +11,26 @@ import { uploadImage, UploadError } from '../api/uploads'
 
 const MAX_IMAGES = 3
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+
+function ReferenceImages({ images }: { images: string[] }) {
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null)
+  return (
+    <div className="thumb-row">
+      {images.map((url, index) => (
+        <button key={index} type="button" className="thumb" aria-label={`预览参考图 ${index + 1}`}
+          onClick={() => setPreviewIndex(index)}>
+          <img src={url} alt="" />
+        </button>
+      ))}
+      <Image.PreviewGroup items={images} preview={{
+        visible: previewIndex !== null,
+        current: previewIndex ?? 0,
+        onChange: setPreviewIndex,
+        onVisibleChange: (visible) => { if (!visible) setPreviewIndex(null) },
+      }} />
+    </div>
+  )
+}
 
 export default function ChatPanel() {
   const [text, setText] = useState('')
@@ -186,8 +206,8 @@ export default function ChatPanel() {
       return
     }
     followRef.current = true
+    setText((draft) => draft === text ? '' : draft)
     await sendMessage(text, uploaded)
-    setText('')
   }
 
   const copyUserMessage = (m: ChatMessage) => {
@@ -226,13 +246,7 @@ export default function ChatPanel() {
                     </div>
                   )}
                   {m.images && m.images.length > 0 && (
-                    <div className="thumb-row">
-                      {m.images.map((url) => (
-                        <div key={url} className="thumb">
-                          <img src={url} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 8 }} />
-                        </div>
-                      ))}
-                    </div>
+                    <ReferenceImages images={m.images} />
                   )}
                   {/* DeepSeek 式 hover 操作：复制/编辑，出现在气泡下方；Tooltip 即时提示（bug 反馈 5） */}
                   <div className="user-msg-actions">
@@ -251,28 +265,20 @@ export default function ChatPanel() {
               ) : m.role === 'error' ? (
                 <div className="error-msg-wrap">
                   <div className="bubble-error">{m.text}</div>
-                  {/* 重试按钮放在气泡外的底部（DeepSeek 风格）；空闲态用刷新图标，
-                      不再用 LoadingOutlined——失败未重试时看着像仍在加载（bug 反馈 1）；
-                      刷新后 lastInput 为空，用错误气泡前一条 user 消息重建重试输入 */}
                   <Tooltip title="重试" trigger={['hover', 'focus']}>
                     <button
                       type="button"
                       className="message-action retry-below"
                       aria-label="重试"
                       onClick={() => {
+                        const prevUser = [...messages.slice(0, i)].reverse().find((x) => x.role === 'user')
+                        if (!prevUser) {
+                          message.error('找不到要重试的消息')
+                          return
+                        }
                         setRetryingIndex(i)
                         followRef.current = true
-                        // 从错误气泡前一条 user 消息重建重试输入（图片 id 从 /api/uploads/{id} URL 还原）
-                        const prevUser = [...messages.slice(0, i)].reverse().find((x) => x.role === 'user')
-                        retry(prevUser
-                          ? {
-                              text: prevUser.text,
-                              images: (prevUser.images ?? []).map((url) => ({
-                                id: url.split('/').pop() ?? '',
-                                description: '',
-                              })),
-                            }
-                          : undefined)
+                        void retry(prevUser)
                       }}
                       disabled={streaming}
                     >

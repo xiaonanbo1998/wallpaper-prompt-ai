@@ -2,7 +2,6 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.config import get_stream_writer
 from pydantic import BaseModel
 
-from app.formatters import format_prompt
 from app.graph.merge import merge_config
 from app.graph.state import ChatState
 from app.schemas.image_config import ImageConfig, TargetModel
@@ -14,9 +13,16 @@ class PromptDraft(BaseModel):
 
 SYSTEM_DRAFT = (
     "你是壁纸提示词撰写专家。根据参数配置、用户对话与参考图描述，"
-    "撰写一段富有画面感的场景描述（scene_description），150字以内，"
-    "不包含风格/色调/质感等参数复述（参数会另行拼接），不照抄用户指令，不包含任何文字内容。"
+    "直接返回完整的中文壁纸提示词，不加标题、解释或代码围栏。"
+    "将风格、色调、质感、画幅、分辨率及补充要求融入提示词，不另附生硬的参数尾句，"
+    "不照抄用户指令，不要求画面出现文字。优先遵循用户当前的明确要求。"
 )
+
+TARGET_GUIDANCE = {
+    TargetModel.GPT: "使用连贯自然的描述，写清主体、构图和光线。",
+    TargetModel.KLING: "使用简短、明确的描述，聚焦主体、环境和镜头构图。",
+    TargetModel.JIMENG: "使用清晰的中文描述，突出主体、画面层次和氛围。",
+}
 
 
 def _as_config(d: dict) -> ImageConfig:
@@ -25,16 +31,13 @@ def _as_config(d: dict) -> ImageConfig:
 
 def parse_config(state: ChatState) -> dict:
     preset = ImageConfig(**(state.get("preset_config") or {})) if state.get("preset_config") else None
-    # 用户对话单独交给模型理解，不作为格式化器会原样输出的 extra。
+    # 用户对话与参考图描述单独交给模型，不写入参数补充字段。
     merged = merge_config(preset, _as_config(state.get("image_config")), None)
-    desc = state.get("image_description") or ""
-    if desc:
-        merged.extra = f"{merged.extra}；参考图：{desc}" if merged.extra else f"参考图：{desc}"
     return {"image_config": merged.model_dump()}
 
 
 def draft_node(state: ChatState, llm) -> dict:
-    # 流式：llm.stream 逐 chunk 产出场景描述，get_stream_writer 透传给 chat 端点
+    # 流式：llm.stream 逐 chunk 产出完整提示词，get_stream_writer 透传给 chat 端点
     # （langgraph stream_mode="custom"；测试/直调 graph.invoke 时 writer 为 no-op）
     writer = get_stream_writer()
     hist = state.get("history") or []
@@ -46,20 +49,18 @@ def draft_node(state: ChatState, llm) -> dict:
         f"用户对话：{state.get('dialogue') or '（无）'}\n"
         f"参考图描述：{state.get('image_description') or '（无）'}"
     )
-    messages = [SystemMessage(content=SYSTEM_DRAFT), HumanMessage(content=user_content)]
-    scene_parts: list[str] = []
+    target = TargetModel(state["target_model"])
+    instructions = f"{SYSTEM_DRAFT}\n目标模型：{target.value}。{TARGET_GUIDANCE[target]}"
+    messages = [SystemMessage(content=instructions), HumanMessage(content=user_content)]
+    prompt_parts: list[str] = []
     for chunk in llm.stream(messages):
         token = _chunk_text(chunk)
         if token:
-            scene_parts.append(token)
+            prompt_parts.append(token)
             if writer:
                 writer(token)
-    scene = "".join(scene_parts)
-    config = _as_config(state["image_config"])
-    # 空场景不拼接 prompt，交给 critique→refine 处理（format_prompt 对空场景会抛错）
-    prompt = (format_prompt(config, scene, TargetModel(state["target_model"]))
-              if scene.strip() else "")
-    return {"scene": scene, "prompt": prompt}
+    prompt = "".join(prompt_parts)
+    return {"scene": prompt, "prompt": prompt if prompt.strip() else ""}
 
 
 def _chunk_text(chunk) -> str:

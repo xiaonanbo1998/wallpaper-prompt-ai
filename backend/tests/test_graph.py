@@ -33,18 +33,23 @@ def test_graph_happy_path():
         "refined": False,
     })
     assert result["prompt"]
-    assert "风格：赛博朋克" in result["prompt"]  # kling 格式
+    assert result["prompt"] == "unused"
     assert result["issues"] == []
 
 
 @pytest.mark.parametrize("target", list(TargetModel))
 def test_dialogue_guides_the_model_without_being_appended_to_the_prompt(target):
     dialogue = "生成一张清凉的西瓜手机壁纸"
+    generated = "自然光下，木桌上的冰块围着西瓜切片，画面上方留白。"
 
     class RecordingLLM(FakeListChatModel):
         def stream(self, messages):
             assert f"用户对话：{dialogue}" in messages[-1].content
-            yield _chunk("冰块上的西瓜切片")
+            for detail in ("自然光", "留白", "背景是木桌"):
+                assert detail in messages[-1].content
+            assert target.value in messages[0].content
+            yield _chunk(generated[:8])
+            yield _chunk(generated[8:])
 
     result = build_graph(llm=RecordingLLM(responses=["unused"])).invoke({
         "image_config": ImageConfig(extra="自然光").model_dump(),
@@ -53,9 +58,7 @@ def test_dialogue_guides_the_model_without_being_appended_to_the_prompt(target):
         "image_description": "背景是木桌",
         "target_model": target.value,
     })
-    assert dialogue not in result["prompt"]
-    for detail in ("冰块上的西瓜切片", "自然光", "留白", "背景是木桌"):
-        assert detail in result["prompt"]
+    assert result["prompt"] == generated
 
 
 def test_critique_flags_empty_scene_only():
@@ -92,4 +95,4 @@ def test_graph_terminates_after_one_refine_on_empty_scene():
     assert EmptyThenRealLLM.calls == 2  # 首稿空场景 → refine 重试一次 → 终止
     assert result["issues"] == []
     assert result["scene"] == "最终场景描述"
-    assert "风格：赛博朋克" in result["prompt"]
+    assert result["prompt"] == "最终场景描述"
