@@ -1,5 +1,5 @@
-import { DeleteOutlined, EditOutlined, PlusOutlined, PushpinOutlined } from '@ant-design/icons'
-import { Button, Input, Popconfirm, message } from 'antd'
+import { DeleteOutlined, EditOutlined, EllipsisOutlined, PlusOutlined, PushpinOutlined } from '@ant-design/icons'
+import { Button, Dropdown, Input, Modal, message } from 'antd'
 import { useState } from 'react'
 import { useConversationStore } from '../stores/conversationStore'
 
@@ -16,6 +16,7 @@ export default function ConversationSidebar() {
   const [query, setQuery] = useState('')
   const [editingId, setEditingId] = useState<number | null>(null)
   const [draft, setDraft] = useState('')
+  const [modal, modalContext] = Modal.useModal()
 
   const pinned = conversations.filter((c) => c.pinned)
   const rest = conversations.filter((c) => !c.pinned)
@@ -38,24 +39,8 @@ export default function ConversationSidebar() {
   const renderItem = (c: (typeof conversations)[number]) => (
     <div
       key={c.id}
-      className="conv-item"
+      className={`conv-item${c.pinned ? ' conv-item-pinned' : ''}${currentId === c.id ? ' conv-item-current' : ''}`}
       onClick={() => selectConversation(c.id)}
-      style={{
-        padding: '8px 10px',
-        borderRadius: 8,
-        cursor: 'pointer',
-        marginBottom: 2,
-        background: currentId === c.id ? 'var(--accent-soft)' : 'transparent',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 2,
-      }}
-      onMouseEnter={(e) => {
-        if (currentId !== c.id) e.currentTarget.style.background = 'var(--bg)'
-      }}
-      onMouseLeave={(e) => {
-        if (currentId !== c.id) e.currentTarget.style.background = 'transparent'
-      }}
     >
       {editingId === c.id ? (
         <Input
@@ -86,40 +71,37 @@ export default function ConversationSidebar() {
           >
             {c.title}
           </span>
-          <span className="conv-actions" style={{ display: 'flex', gap: 2 }}>
+          <Dropdown
+            trigger={['click']}
+            menu={{
+              items: [
+                { key: 'rename', icon: <EditOutlined />, label: '重命名' },
+                { key: 'pin', icon: <PushpinOutlined />, label: c.pinned ? '取消置顶' : '置顶' },
+                { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
+              ],
+              onClick: ({ key, domEvent }) => {
+                domEvent.stopPropagation()
+                if (key === 'rename') startEdit(c.id, c.title)
+                if (key === 'pin') void pinConversation(c.id, !c.pinned)
+                if (key === 'delete') {
+                  modal.confirm({
+                    title: '删除该会话？',
+                    okButtonProps: { danger: true },
+                    onOk: () => removeConversation(c.id),
+                  })
+                }
+              },
+            }}
+          >
             <Button
               type="text"
               size="small"
-              icon={<EditOutlined />}
-              onClick={(e) => {
-                e.stopPropagation()
-                startEdit(c.id, c.title)
-              }}
+              icon={<EllipsisOutlined />}
+              aria-label={`${c.title}的会话操作`}
+              aria-haspopup="menu"
+              onClick={(e) => e.stopPropagation()}
             />
-            <Button
-              type="text"
-              size="small"
-              icon={<PushpinOutlined />}
-              onClick={(e) => {
-                e.stopPropagation()
-                pinConversation(c.id, !c.pinned)
-              }}
-            />
-            <Popconfirm
-              title="删除该会话？"
-              onConfirm={() => {
-                removeConversation(c.id)
-              }}
-            >
-              <Button
-                type="text"
-                size="small"
-                danger
-                icon={<DeleteOutlined />}
-                onClick={(e) => e.stopPropagation()}
-              />
-            </Popconfirm>
-          </span>
+          </Dropdown>
         </div>
       )}
       <div style={{ fontSize: 11, color: 'var(--muted)' }}>
@@ -130,6 +112,7 @@ export default function ConversationSidebar() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      {modalContext}
       <div style={{ padding: '14px 12px 8px', display: 'flex', flexDirection: 'column', gap: 8 }}>
         <Button
           type="primary"

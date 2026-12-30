@@ -1,3 +1,4 @@
+import { CloseCircleOutlined } from '@ant-design/icons'
 import { Popover, Segmented, AutoComplete, Tag, message, Button, Modal } from 'antd'
 import { useEffect, useState } from 'react'
 import { useConfigStore } from '../stores/configStore'
@@ -70,11 +71,15 @@ function TextPopover({ field, label, options }: {
 }) {
   const { config, setField } = useConfigStore()
   return (
-    <div style={{ width: 220 }}>
-      <AutoComplete value={config[field]} style={{ width: '100%' }}
+    <div style={{ width: 220, display: 'flex', alignItems: 'center', gap: 4 }}>
+      <AutoComplete value={config[field]} style={{ flex: 1, minWidth: 0 }}
         placeholder={`${label}，选择或输入`}
         onChange={(v) => setField(field, v)}
         options={options.map((s) => ({ value: s }))} />
+      {config[field] && (
+        <Button type="text" aria-label={`清空${label}`} title={`清空${label}`}
+          icon={<CloseCircleOutlined />} onClick={() => setField(field, '')} />
+      )}
     </div>
   )
 }

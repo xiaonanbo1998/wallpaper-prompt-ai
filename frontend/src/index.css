@@ -72,13 +72,23 @@ html, body {
 }
 
 /* ---- 会话侧栏 ---- */
-/* 操作按钮默认隐藏，悬停会话项时显示（显隐只由 CSS 控制） */
-.conv-actions {
-  opacity: 0;
-  transition: opacity 0.12s;
+.conv-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
 }
-.conv-item:hover .conv-actions {
-  opacity: 1;
+.conv-item:hover,
+.conv-item-pinned {
+  background: var(--bg);
+}
+.conv-item-pinned:hover,
+.conv-item-current,
+.conv-item-current:hover {
+  background: var(--accent-soft);
 }
 .conv-group-label {
   font-size: 11px;
@@ -215,11 +225,20 @@ html, body {
   justify-content: flex-end;
 }
 .thumb {
-  position: relative;
+  display: block;
   width: 84px;
   height: 56px;
+  padding: 0;
+  border: 0;
   border-radius: 8px;
-  overflow: visible;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 /* ---- 结果卡片 ---- */
