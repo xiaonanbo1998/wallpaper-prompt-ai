@@ -1,10 +1,13 @@
+import re
+from unicodedata import normalize
+
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.config import get_stream_writer
 from pydantic import BaseModel
 
 from app.graph.merge import merge_config
 from app.graph.state import ChatState
-from app.schemas.image_config import ImageConfig, TargetModel
+from app.schemas.image_config import ALLOWED_RATIOS, ImageConfig, TargetModel
 
 
 class PromptDraft(BaseModel):
@@ -14,7 +17,8 @@ class PromptDraft(BaseModel):
 SYSTEM_DRAFT = (
     "你是壁纸提示词撰写专家。根据参数配置、用户对话与参考图描述，"
     "直接返回完整的中文壁纸提示词，不加标题、解释或代码围栏。"
-    "将风格、色调、质感、画幅、分辨率及补充要求融入提示词，不另附生硬的参数尾句，"
+    "将已设置的风格、色调、质感和补充要求融入提示词，"
+    "在正文明确写出具体画幅比例和分辨率（如 2:3、1080p），不要只写「竖幅」或「高清」。"
     "不照抄用户指令，不要求画面出现文字。优先遵循用户当前的明确要求。"
 )
 
@@ -23,6 +27,9 @@ TARGET_GUIDANCE = {
     TargetModel.KLING: "使用简短、明确的描述，聚焦主体、环境和镜头构图。",
     TargetModel.JIMENG: "使用清晰的中文描述，突出主体、画面层次和氛围。",
 }
+
+_RATIO = re.compile(r"(?<![\d:])(\d+\s*:\s*\d+)(?![\d:])")
+_RESOLUTION = re.compile(r"(?<![a-z\d.])(?:[2-9]\s*k|[1-9]\d{2,3}\s*p)(?![a-z\d])", re.I)
 
 
 def _as_config(d: dict) -> ImageConfig:
@@ -34,6 +41,27 @@ def parse_config(state: ChatState) -> dict:
     # 用户对话与参考图描述单独交给模型，不写入参数补充字段。
     merged = merge_config(preset, _as_config(state.get("image_config")), None)
     return {"image_config": merged.model_dump()}
+
+
+def _missing_specs(prompt: str, config: ImageConfig) -> str:
+    normalized = normalize("NFKC", prompt)
+    # Preserve explicit specs in the draft, which may override form values via dialogue.
+    has_ratio = any(re.sub(r"\s+", "", ratio) in ALLOWED_RATIOS
+                    for ratio in _RATIO.findall(normalized))
+    resolution = normalize("NFKC", config.resolution).strip()
+    has_resolution = _RESOLUTION.search(normalized) or (
+        resolution and re.search(rf"(?<![a-z\d.]){re.escape(resolution)}(?![a-z\d])",
+                                 normalized, re.I)
+    )
+    clauses = []
+    if config.aspect_ratio and not has_ratio:
+        clauses.append(f"画幅比例为 {config.aspect_ratio}")
+    if resolution and not has_resolution:
+        clauses.append(f"分辨率为 {config.resolution}")
+    if not clauses:
+        return ""
+    separator = "" if prompt.rstrip().endswith(("。", "！", "？", ".", "!", "?")) else "。"
+    return separator + "，".join(clauses) + "。"
 
 
 def draft_node(state: ChatState, llm) -> dict:
@@ -59,8 +87,13 @@ def draft_node(state: ChatState, llm) -> dict:
             prompt_parts.append(token)
             if writer:
                 writer(token)
-    prompt = "".join(prompt_parts)
-    return {"scene": prompt, "prompt": prompt if prompt.strip() else ""}
+    scene = "".join(prompt_parts)
+    if not scene.strip():
+        return {"scene": scene, "prompt": ""}
+    suffix = _missing_specs(scene, _as_config(state["image_config"]))
+    if suffix and writer:
+        writer(suffix)
+    return {"scene": scene, "prompt": scene + suffix}
 
 
 def _chunk_text(chunk) -> str:

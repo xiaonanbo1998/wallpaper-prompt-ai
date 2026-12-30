@@ -1,6 +1,6 @@
 import { DeleteOutlined } from '@ant-design/icons'
-import { Button, Input, Modal, Space, Tag, message } from 'antd'
-import { useEffect, useState } from 'react'
+import { App, Button, Input, Modal, Space, Tag } from 'antd'
+import { useCallback, useEffect, useState } from 'react'
 import { deleteKey, getKeys, saveKey } from '../api/settings'
 import type { KeyInfo } from '../api/settings'
 import { useConfigStore } from '../stores/configStore'
@@ -22,12 +22,13 @@ const PROVIDER_HINTS: Record<string, string> = {
 }
 
 export default function ConfigModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { message } = App.useApp()
   const refreshModels = useConfigStore((s) => s.refreshModels)
   const [rows, setRows] = useState<KeyInfo[]>([])
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [savingProvider, setSavingProvider] = useState<string | null>(null)
 
-  const reload = async () => {
+  const reload = useCallback(async () => {
     try {
       const next = await getKeys()
       setRows(next)
@@ -35,11 +36,11 @@ export default function ConfigModal({ open, onClose }: { open: boolean; onClose:
     } catch {
       message.error('无法加载密钥配置，请确认后端已启动')
     }
-  }
+  }, [message])
 
   useEffect(() => {
     if (open) reload()
-  }, [open])
+  }, [open, reload])
 
   const maskKey = (k: string | null) =>
     k && k.length > 8 ? `${k.slice(0, 3)}******${k.slice(-4)}` : (k ?? '')
@@ -74,7 +75,7 @@ export default function ConfigModal({ open, onClose }: { open: boolean; onClose:
 
   return (
     <Modal title="⚙ LLM 设置" open={open} onCancel={onClose} footer={null} width={560}>
-      <p style={{ color: '#999', fontSize: 12 }}>
+      <p style={{ color: 'var(--muted)', fontSize: 12 }}>
         填入 API key 后点击保存，系统会真实调用一次 API 验证有效性。key 保存在本地 data/secrets.json，不会上传。
       </p>
       {rows.map((r) => (
@@ -100,7 +101,7 @@ export default function ConfigModal({ open, onClose }: { open: boolean; onClose:
               保存
             </Button>
           </div>
-          <div style={{ color: '#bbb', fontSize: 11, marginTop: 2 }}>
+          <div style={{ color: 'var(--muted)', fontSize: 11, marginTop: 2 }}>
             {PROVIDER_HINTS[r.provider]}
           </div>
         </div>

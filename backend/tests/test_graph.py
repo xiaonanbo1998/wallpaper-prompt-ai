@@ -18,10 +18,10 @@ class FakeStructuredLLM(FakeListChatModel):
 
 
 def test_graph_happy_path():
-    llm = FakeStructuredLLM(responses=["unused"])
+    llm = FakeStructuredLLM(responses=["竖幅写实摄影，暖色街灯照亮雨后的道路。"])
     graph = build_graph(llm=llm)
     result = graph.invoke({
-        "image_config": ImageConfig(style="赛博朋克", color_tone="冷色").model_dump(),
+        "image_config": ImageConfig(aspect_ratio="2:3", style="写实摄影", color_tone="暖色").model_dump(),
         "preset_config": None,
         "dialogue": "",
         "image_description": "",
@@ -32,15 +32,23 @@ def test_graph_happy_path():
         "issues": [],
         "refined": False,
     })
-    assert result["prompt"]
-    assert result["prompt"] == "unused"
+    assert result["prompt"] == "竖幅写实摄影，暖色街灯照亮雨后的道路。画幅比例为 2:3，分辨率为 1080p。"
     assert result["issues"] == []
+
+
+def test_graph_only_supplements_the_missing_spec():
+    llm = FakeStructuredLLM(responses=["竖幅 ２：３，街灯以 6500K 色温打亮街景。"])
+    result = build_graph(llm=llm).invoke({
+        "image_config": {"aspect_ratio": "2:3", "resolution": "4K"},
+        "target_model": TargetModel.GPT.value,
+    })
+    assert result["prompt"] == "竖幅 ２：３，街灯以 6500K 色温打亮街景。分辨率为 4K。"
 
 
 @pytest.mark.parametrize("target", list(TargetModel))
 def test_dialogue_guides_the_model_without_being_appended_to_the_prompt(target):
-    dialogue = "生成一张清凉的西瓜手机壁纸"
-    generated = "自然光下，木桌上的冰块围着西瓜切片，画面上方留白。"
+    dialogue = "生成一张 9:16、4K 的清凉西瓜手机壁纸"
+    generated = "自然光下，木桌上的冰块围着西瓜切片，9:16 构图上方留白，4K 分辨率。"
 
     class RecordingLLM(FakeListChatModel):
         def stream(self, messages):
@@ -95,4 +103,4 @@ def test_graph_terminates_after_one_refine_on_empty_scene():
     assert EmptyThenRealLLM.calls == 2  # 首稿空场景 → refine 重试一次 → 终止
     assert result["issues"] == []
     assert result["scene"] == "最终场景描述"
-    assert result["prompt"] == "最终场景描述"
+    assert result["prompt"] == "最终场景描述。画幅比例为 16:9，分辨率为 1080p。"

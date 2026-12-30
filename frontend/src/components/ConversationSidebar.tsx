@@ -1,9 +1,10 @@
 import { DeleteOutlined, EditOutlined, EllipsisOutlined, PlusOutlined, PushpinOutlined } from '@ant-design/icons'
-import { Button, Dropdown, Input, Modal, message } from 'antd'
+import { App, Button, Dropdown, Input } from 'antd'
 import { useState } from 'react'
 import { useConversationStore } from '../stores/conversationStore'
 
 export default function ConversationSidebar() {
+  const { message, modal } = App.useApp()
   const conversations = useConversationStore((s) => s.conversations)
   const currentId = useConversationStore((s) => s.currentId)
   const loadConversations = useConversationStore((s) => s.loadConversations)
@@ -16,7 +17,6 @@ export default function ConversationSidebar() {
   const [query, setQuery] = useState('')
   const [editingId, setEditingId] = useState<number | null>(null)
   const [draft, setDraft] = useState('')
-  const [modal, modalContext] = Modal.useModal()
 
   const pinned = conversations.filter((c) => c.pinned)
   const rest = conversations.filter((c) => !c.pinned)
@@ -112,7 +112,6 @@ export default function ConversationSidebar() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      {modalContext}
       <div style={{ padding: '14px 12px 8px', display: 'flex', flexDirection: 'column', gap: 8 }}>
         <Button
           type="primary"

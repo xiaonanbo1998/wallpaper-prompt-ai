@@ -1,5 +1,5 @@
 import { CopyOutlined, EditOutlined, LoadingOutlined, ReloadOutlined, SendOutlined } from '@ant-design/icons'
-import { Image, message, Tooltip } from 'antd'
+import { App, Image, Tooltip } from 'antd'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import ResultCard from './ResultCard'
@@ -33,6 +33,7 @@ function ReferenceImages({ images }: { images: string[] }) {
 }
 
 export default function ChatPanel() {
+  const { message } = App.useApp()
   const [text, setText] = useState('')
   const [staged, setStaged] = useState<StagedImage[]>([])
   const messages = useConversationStore((s) => s.messages)
@@ -99,7 +100,7 @@ export default function ChatPanel() {
         ...accepted.map((f) => ({ file: f, objectUrl: URL.createObjectURL(f), status: 'ready' as const })),
       ]
     })
-  }, [])
+  }, [message])
 
   // 粘贴截图（前端暂存，不请求后端）
   useEffect(() => {

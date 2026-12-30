@@ -3,8 +3,9 @@
 @tailwind utilities;
 
 /* ---- 视觉 token（按 .taste-skill/mockup/ui-proposal.html 设计系统）----
-   teal accent + 中性底 + 8px 圆角体系；AntD colorPrimary 在 main.tsx 同步为 --accent */
+   teal accent + 中性底 + 8px 圆角体系；AntD colorPrimary 在 App.tsx 同步为 --accent */
 :root {
+  color-scheme: light;
   --bg: #fcfcfc;
   --surface: #ffffff;
   --line: #e4e4e4;
@@ -14,8 +15,33 @@
   --accent-ink: #ffffff;
   --accent-soft: #e6f2f3;
   --danger: #c53939;
+  --error-bg: #fdecec;
+  --error-ink: #b03030;
+  --scroll-thumb: #a1adb0;
+  --composer-shadow: rgba(23, 38, 43, 0.12);
+  --photo-shadow: rgba(23, 38, 43, 0.14);
+  --photo-hover-shadow: rgba(23, 38, 43, 0.24);
   --radius: 10px;
   --header-h: 56px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0b0b;
+  --surface: #151515;
+  --line: #303030;
+  --ink: #ededed;
+  --muted: #a9a9a9;
+  --accent: #55c5cc;
+  --accent-ink: #0b0b0b;
+  --accent-soft: #172b2d;
+  --danger: #ff8585;
+  --error-bg: #351b1b;
+  --error-ink: #ff9c9c;
+  --scroll-thumb: #5b5b5b;
+  --composer-shadow: rgba(0, 0, 0, 0.55);
+  --photo-shadow: rgba(0, 0, 0, 0.45);
+  --photo-hover-shadow: rgba(0, 0, 0, 0.65);
 }
 
 /* preflight 已禁用，清掉浏览器默认外边距以便全屏布局 */
@@ -43,10 +69,24 @@ html, body {
   border-bottom: 1px solid var(--line);
 }
 .brand {
+  flex-shrink: 0;
   font-size: 17px;
   font-weight: 650;
   letter-spacing: -0.01em;
   color: var(--ink);
+}
+.app-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.app-header-actions .llm-select {
+  width: 200px;
+  min-width: 0;
+}
+.app-header-actions button {
+  flex-shrink: 0;
 }
 .brand small {
   font-weight: 400;
@@ -110,7 +150,7 @@ html, body {
   height: 100%;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: #a1adb0 transparent;
+  scrollbar-color: var(--scroll-thumb) transparent;
   scrollbar-gutter: stable both-edges;
   scroll-padding-bottom: var(--composer-height, 0px);
 }
@@ -211,8 +251,8 @@ html, body {
   display: inline-block;
   padding: 10px 14px;
   border-radius: 12px;
-  background: #fdecec;
-  color: #b03030;
+  background: var(--error-bg);
+  color: var(--error-ink);
   max-width: 72%;
   text-align: left;
   white-space: pre-wrap;
@@ -338,12 +378,12 @@ html, body {
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 12px;
-  box-shadow: 0 6px 20px rgba(23, 38, 43, 0.12);
+  box-shadow: 0 6px 20px var(--composer-shadow);
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .input-bar:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft), 0 6px 20px rgba(23, 38, 43, 0.12);
+  box-shadow: 0 0 0 3px var(--accent-soft), 0 6px 20px var(--composer-shadow);
 }
 .composer-text {
   flex: 1;
@@ -398,13 +438,13 @@ html, body {
   height: 92px;
   border-radius: 8px;
   border: 1px solid var(--line);
-  box-shadow: 0 2px 8px rgba(23, 38, 43, 0.14);
+  box-shadow: 0 2px 8px var(--photo-shadow);
   cursor: pointer;
   transition: transform 0.15s, box-shadow 0.15s;
   overflow: hidden;
 }
 .img-photo:hover {
-  box-shadow: 0 4px 14px rgba(23, 38, 43, 0.24);
+  box-shadow: 0 4px 14px var(--photo-hover-shadow);
 }
 .img-x {
   position: absolute;
@@ -584,6 +624,7 @@ html, body {
 @media (max-width: 560px) {
   .app-layout { grid-template-columns: 120px minmax(0, 1fr); }
   .app-header { padding: 0 10px; }
+  .app-header-actions { gap: 4px; }
   .brand small { display: none; }
   .chat-transcript { padding: 10px 10px calc(10px + var(--composer-height, 0px)); }
   .input-area { padding: 8px; }

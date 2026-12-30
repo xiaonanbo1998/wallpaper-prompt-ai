@@ -1,5 +1,5 @@
 import { CopyOutlined } from '@ant-design/icons'
-import { message, Tooltip } from 'antd'
+import { App, Tooltip } from 'antd'
 
 export interface ResultTag {
   key: string
@@ -15,6 +15,7 @@ export default function ResultCard({
   tags: ResultTag[]
   onCopy?: () => void
 }) {
+  const { message } = App.useApp()
   const copy = () => {
     navigator.clipboard
       .writeText(prompt)

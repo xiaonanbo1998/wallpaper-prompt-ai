@@ -1,5 +1,5 @@
 import { CloseCircleOutlined } from '@ant-design/icons'
-import { Popover, Segmented, AutoComplete, Tag, message, Button, Modal } from 'antd'
+import { App, Popover, Segmented, AutoComplete, Tag, Button } from 'antd'
 import { useEffect, useState } from 'react'
 import { useConfigStore } from '../stores/configStore'
 import { listPresets, listTemplates, saveTemplate, deleteTemplate } from '../api/library'
@@ -85,6 +85,7 @@ function TextPopover({ field, label, options }: {
 }
 
 function PresetList({ onApply }: { onApply: (p: PresetDTO) => void }) {
+  const { message, modal } = App.useApp()
   const { config, targetModel } = useConfigStore()
   const [presets, setPresets] = useState<PresetDTO[]>([])
   const [templates, setTemplates] = useState<PresetDTO[]>([])
@@ -92,7 +93,7 @@ function PresetList({ onApply }: { onApply: (p: PresetDTO) => void }) {
   useEffect(() => {
     listPresets().then(setPresets).catch(() => message.error('预设加载失败'))
     listTemplates().then(setTemplates).catch(() => message.error('模板加载失败'))
-  }, [])
+  }, [message])
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -114,7 +115,7 @@ function PresetList({ onApply }: { onApply: (p: PresetDTO) => void }) {
             onClick={(e) => {
               e.stopPropagation()
               if (p.id == null) return
-              Modal.confirm({
+              modal.confirm({
                 title: `确认删除模板「${p.name}」？`,
                 onOk: async () => {
                   await deleteTemplate(p.id!)
@@ -129,6 +130,7 @@ function PresetList({ onApply }: { onApply: (p: PresetDTO) => void }) {
 }
 
 export default function ConfigToolbar({ compact }: { compact?: boolean }) {
+  const { message } = App.useApp()
   const { config, targetModel, setTargetModel, applySuggestion } = useConfigStore()
   const [presetOpen, setPresetOpen] = useState(false)
 

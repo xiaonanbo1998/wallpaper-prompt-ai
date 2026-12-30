@@ -238,10 +238,12 @@ def test_build_history_window():
 
 
 def test_chat_streams_delta_events(tmp_path, monkeypatch):
-    """draft 场景增量以 delta 事件流出，final 仍带完整 prompt。"""
-    from sqlmodel import SQLModel, create_engine
+    """补齐的规格出现在流式增量、最终文本和会话历史中。"""
+    from langchain_core.messages import AIMessageChunk
+    from sqlmodel import SQLModel, Session, create_engine, select
 
     from app.storage import db as db_mod
+    from app.storage.models import MessageRecord
     monkeypatch.setattr(db_mod, "_engine", None)
 
     def fake_engine():
@@ -253,34 +255,30 @@ def test_chat_streams_delta_events(tmp_path, monkeypatch):
 
     from app.api import chat as chat_mod
 
-    def fake_build(llm=None):
-        class FakeGraph:
-            async def astream(self, state, **kwargs):
-                # 模拟 draft 节点经 custom writer 推送两次增量，再产出终态
-                yield ("custom", "雨夜")
-                yield ("custom", "霓虹街景")
-                yield ("values", {"prompt": "完整提示词", "issues": [],
-                                  "image_config": state["image_config"]})
+    class FakeLLM:
+        def stream(self, messages):
+            yield AIMessageChunk(content="雨夜")
+            yield AIMessageChunk(content="霓虹街景")
 
-        return FakeGraph()
-
-    monkeypatch.setattr(chat_mod, "build_graph", fake_build)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
-    monkeypatch.setattr(chat_mod, "get_llm", lambda name: None)
+    monkeypatch.setattr(chat_mod, "get_llm", lambda name: FakeLLM())
     client = TestClient(app)
     resp = client.post("/api/chat", json={
-        "image_config": {"aspect_ratio": "16:9"}, "dialogue": "", "target_model": "gpt"})
+        "image_config": {"aspect_ratio": "2:3", "resolution": "1080p"},
+        "dialogue": "", "target_model": "gpt"})
     events = parse_sse(resp.text)
     kinds = [k for k, _ in events]
-    assert kinds.count("delta") == 2
     deltas = [d["text"] for k, d in events if k == "delta"]
-    assert deltas == ["雨夜", "霓虹街景"]
+    assert deltas == ["雨夜", "霓虹街景", "。画幅比例为 2:3，分辨率为 1080p。"]
     # 首个 delta 前有 drafting 阶段事件（stage 事件 data.stage == "drafting"）
     first_delta = kinds.index("delta")
     assert any(k == "stage" and d.get("stage") == "drafting"
                for k, d in events[:first_delta])
     final = next(d for k, d in events if k == "final")
-    assert final["prompt"] == "完整提示词"
+    assert final["prompt"] == "".join(deltas)
+    with Session(db_mod.get_engine()) as s:
+        assistant = s.exec(select(MessageRecord).where(MessageRecord.role == "assistant")).one()
+        assert assistant.text == final["prompt"]
 
 
 def test_chat_persists_conversation(monkeypatch, tmp_path):

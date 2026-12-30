@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render as renderUI, screen, waitFor } from '@testing-library/react'
+import { App as AntApp } from 'antd'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from './App'
 import ChatPanel from './components/ChatPanel'
 import ConfigToolbar from './components/ConfigToolbar'
 import ConversationSidebar from './components/ConversationSidebar'
@@ -11,6 +14,12 @@ const available = [
   { name: 'gpt-4o', provider: 'openai', vision: true, available: false },
   { name: 'deepseek-chat', provider: 'deepseek', vision: false, available: true },
 ]
+
+function render(ui: ReactNode) {
+  return renderUI(ui, {
+    wrapper: ({ children }) => <AntApp component={false}>{children}</AntApp>,
+  })
+}
 
 function setGeometry(element: HTMLElement, height: number, scrollHeight: number) {
   Object.defineProperties(element, {
@@ -39,8 +48,28 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  localStorage.clear()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+it('toggles the dark theme, remembers it across mounts, and switches back', async () => {
+  vi.mocked(fetch).mockImplementation(async () => new Response('[]'))
+  const { unmount } = renderUI(<App />)
+  const theme = screen.getByRole('button', { name: '深色模式' })
+  expect(theme.getAttribute('aria-pressed')).toBe('false')
+  fireEvent.click(theme)
+  expect(theme.getAttribute('aria-pressed')).toBe('true')
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  unmount()
+
+  renderUI(<App />)
+  const restored = screen.getByRole('button', { name: '深色模式' })
+  expect(restored.getAttribute('aria-pressed')).toBe('true')
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  await act(async () => fireEvent.click(restored))
+  expect(restored.getAttribute('aria-pressed')).toBe('false')
+  expect(document.documentElement.dataset.theme).toBe('light')
 })
 
 describe('chat feedback regressions', () => {
