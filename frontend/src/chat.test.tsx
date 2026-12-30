@@ -137,7 +137,9 @@ describe('chat feedback regressions', () => {
     act(() => useConfigStore.getState().setField('style', '极简'))
     fireEvent.click(screen.getByRole('button', { name: '重试' }))
     await waitFor(() => expect(screen.getByText('新提示词')).toBeTruthy())
-    const chatCalls = vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/chat')
+    const chatCalls = vi.mocked(fetch).mock.calls.filter(
+      ([url]: [RequestInfo | URL, RequestInit?]) => url === '/api/chat',
+    )
     expect(JSON.parse(String(chatCalls[1][1]?.body))).toMatchObject({
       conversation_id: 42, image_config: { style: '油画' },
     })
